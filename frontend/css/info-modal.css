@@ -70,7 +70,7 @@
     border: none;
     min-width: 44px;
     min-height: 44px;
-    color: #e5c100;
+    color: #6e4200;
     font-size: 24px;
     font-weight: 700;
     cursor: pointer;
@@ -80,7 +80,7 @@
 }
 
 .info-modal-close:hover {
-    color: #d4a700;
+    color: #54320f;
     transform: scale(1.15);
 }
 

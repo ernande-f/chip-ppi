@@ -34,17 +34,12 @@ try {
             const button = page.locator(selector);
             await button.waitFor();
             await page.locator('#contrastToggle').waitFor({ state: 'attached' });
-            const toggleContrast = async () => {
-                const menu = page.locator('.chip-menu');
-                if (await menu.count()) await menu.locator('summary').click();
-                await page.locator('#contrastToggle').click();
-                if (await menu.count()) await page.keyboard.press('Escape');
-            };
+            const toggleContrast = () => page.locator('#contrastToggle').click();
             await button.evaluate(node => node.addEventListener('click', event => {
                 event.preventDefault();
                 event.stopImmediatePropagation();
             }, { capture: true }));
-            for (const state of ['normal', 'hover', 'active', 'high']) {
+            for (const state of ['normal', 'hover', 'active', 'high', 'high-hover']) {
                 if (state === 'normal') await page.mouse.move(1, 1);
                 if (state === 'hover') await button.hover();
                 if (state === 'active') await page.mouse.down();
@@ -53,6 +48,7 @@ try {
                     await toggleContrast();
                     assert.equal(await page.locator('html').getAttribute('data-contrast'), 'high');
                 }
+                if (state === 'high-hover') await button.hover();
                 const colors = await button.evaluate(node => {
                     const style = getComputedStyle(node);
                     return { foreground: style.color, background: style.backgroundColor };
@@ -62,6 +58,14 @@ try {
                 assert.ok(ratio >= 4.5, `${file}/${width}px/${state}: contraste ${ratio}:1`);
                 measured.push({ file, width, state, ratio: Number(ratio.toFixed(2)) });
             }
+            const contrast = page.locator('#contrastToggle');
+            await contrast.hover();
+            const activeThemeColors = await contrast.evaluate(node => {
+                const style = getComputedStyle(node);
+                return [style.color, style.backgroundColor];
+            });
+            const [dark, light] = activeThemeColors.map(luminance).sort((a, b) => a - b);
+            assert.ok((light + .05) / (dark + .05) >= 4.5, `${file}/${width}px: botão de contraste ativo`);
             await toggleContrast();
         }
     }

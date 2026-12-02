@@ -75,9 +75,9 @@ body {
 .order-card { flex: 1; display: flex; justify-content: space-between; align-items: center; color: inherit; text-decoration: none; }
 
 .status { font-weight: bold; }
-.yellow { color: #d4a017; }
-.green { color: #2ecc71; }
-.red { color: #e74c3c; }
+.yellow { color: #8a5a00; }
+.green { color: #1e7a3c; }
+.red { color: #b8261a; }
 
 .inventory-header { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 24px; }
 .catalog-filter { display: grid; gap: 5px; min-width: 0; max-width: 100%; color: #76542e; font-size: .78rem; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; }
@@ -137,10 +137,10 @@ body {
 .modal-close-x {
     position: absolute; top: 20px; right: 25px;
     background: none; border: none; font-size: 35px;
-    color: #f2d033; cursor: pointer;
+    color: #6e4200; cursor: pointer;
 }
 .modal-header-info h2 { margin: 0; font-size: 1.6rem; display: flex; align-items: center; gap: 15px; }
-.status-text.yellow { color: #f2d033; }
+.status-text.yellow { color: #8a5a00; }
 .modal-subtitle { color: #999; margin: 5px 0; font-size: 0.85rem; }
 .modal-divider { border: 0; border-top: 1px solid #eee; margin: 15px 0; }
 .section-label { font-size: 1.1rem; color: #54320f; margin-bottom: 12px; }

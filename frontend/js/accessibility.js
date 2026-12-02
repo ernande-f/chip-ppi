@@ -15,7 +15,12 @@ export function createContrastButton() {
     button.id = 'contrastToggle';
     button.className = 'chip-contrast';
     button.type = 'button';
-    button.textContent = 'Alto contraste';
+    button.title = 'Alto contraste';
+    button.setAttribute('aria-label', 'Alto contraste');
+    const label = document.createElement('span');
+    label.className = 'chip-contrast-label';
+    label.textContent = 'Alto contraste';
+    button.append(label);
     button.setAttribute('aria-pressed', String(document.documentElement.dataset.contrast === 'high'));
     button.addEventListener('click', () => {
         preference = document.documentElement.dataset.contrast === 'high' ? 'normal' : 'high';

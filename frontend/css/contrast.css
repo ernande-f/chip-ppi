@@ -1,0 +1,202 @@
+@media screen {
+    :root[data-contrast="high"] {
+        color-scheme: dark;
+        --contrast-canvas: #141519;
+        --contrast-surface: #202228;
+        --contrast-raised: #2c2f37;
+        --contrast-hover: #383c45;
+        --chip-header-hover: var(--contrast-hover);
+        --contrast-line: #888d99;
+        --contrast-text: #f8f7f4;
+        --contrast-muted: #d0d2da;
+        --contrast-accent: #ffce79;
+        --contrast-ink: #24190c;
+        --contrast-success: #ade4bd;
+        --contrast-danger: #ffb7ba;
+        --contrast-info: #b9daff;
+        --primary-orange: var(--contrast-accent);
+        --primary-orange-hover: #ffdf9c;
+        --primary-orange-dark: var(--primary-orange-hover);
+        --text-dark: var(--contrast-text);
+        --text-brown: var(--contrast-text);
+        --text-muted: var(--contrast-muted);
+        --text-secondary: var(--contrast-muted);
+        --text-gray-dark: var(--contrast-muted);
+        --bg-light: var(--contrast-canvas);
+        --bg-card: var(--contrast-surface);
+        --bg-input: var(--contrast-canvas);
+        --border-gray: var(--contrast-line);
+        --border-light: var(--contrast-line);
+        --border-card: 1px solid var(--contrast-line);
+        --shadow: none;
+        --card-shadow: none;
+        background: var(--contrast-canvas);
+    }
+
+    :root[data-contrast="high"] body {
+        background: var(--contrast-canvas);
+        color: var(--contrast-text);
+    }
+
+    :root[data-contrast="high"] :where(
+        .navbar, .main-footer, .right-side, .right-panel, .card, .item-card, .order-card,
+        .cart-table, .checkout-card, .orders-history, .notification-card, .management-user,
+        .management-detail, .management-order, .report-filters, .report-metric, .report-table-wrap,
+        .modal-card, .modal-content, .info-modal-card, .renewal-form, .return-item, .modal-table
+    ) {
+        background: var(--contrast-surface);
+        color: var(--contrast-text);
+        border-color: var(--contrast-line);
+        box-shadow: none;
+    }
+
+    :root[data-contrast="high"] :where(
+        .table-header, .modal-table-header, .items-head, .report-section th, .history-banner,
+        .profile-pic, .profile-avatar, .profile-avatar-circle, .user-avatar, .role-badge, .order-count,
+        .qty-pill, .modal-qty-badge, .tag-item, .category-tag, .empty-state, .return-record, .inline-confirm-box
+    ) {
+        color: var(--contrast-text);
+        background: var(--contrast-raised);
+        border-color: var(--contrast-line);
+    }
+
+    :root[data-contrast="high"] :where(.kanban-column, .archive-section, .report-coverage, .skip-link) {
+        background: var(--contrast-raised);
+        border-color: var(--contrast-line);
+    }
+
+    :root[data-contrast="high"] :where(.modal-overlay, .info-modal-overlay) { background: #090a0dd9; }
+    :root[data-contrast="high"] .left-panel { background-color: #413120; background-blend-mode: multiply; }
+    :root[data-contrast="high"] :where(.info-icon, .info-modal-close, .close-modal, .modal-close, .modal-close-x) {
+        color: var(--contrast-accent);
+        border-color: currentColor;
+    }
+    :root[data-contrast="high"] .modal-header i { color: var(--contrast-accent); }
+    :root[data-contrast="high"] .modal-card p { color: var(--contrast-text); }
+    :root[data-contrast="high"] .info-slide-text strong { color: var(--contrast-text); }
+    :root[data-contrast="high"] .info-modal-badge { color: var(--contrast-accent); border-color: var(--contrast-accent); }
+    :root[data-contrast="high"] .info-dot.active::before { background-color: var(--contrast-accent); }
+
+    :root[data-contrast="high"] :where(h1, h2, h3, h4, .profile-avatar-circle span, .history-description, .ongoing-info strong, .product-details strong, .modal-prod-details strong) {
+        color: var(--contrast-text);
+    }
+
+    :root[data-contrast="high"] :where(
+        .footer-col, .instruction-text, .location-text, .qty-label, .info-label, .item-info p, .order-meta,
+        .order-date, .order-text, .user-email, .user-role, .modal-date, .modal-subtitle, .product-details span,
+        .modal-prod-details span, .devolution-date, .disclaimer, .history-date, .form-footer-note, .management-help,
+        .info-slide-subtitle, .info-slide-text, .unit-text, .catalog-filter, .catalog-empty, .report-note, .tab-note,
+        .notification-card time
+    ) { color: var(--contrast-muted); }
+
+    :root[data-contrast="high"] :where(a:not(.nav-link-item, .order-card), .profile-actions .logout, .product-details-toggle, .quantity-control button, .delete-btn) {
+        color: var(--contrast-accent);
+    }
+    :root[data-contrast="high"] .footer-links a,
+    :root[data-contrast="high"] .login-link a {
+        color: var(--contrast-accent);
+    }
+    :root[data-contrast="high"] .footer-links a:hover,
+    :root[data-contrast="high"] .login-link a:hover {
+        color: var(--primary-orange-hover);
+    }
+
+    :root[data-contrast="high"] :where(.chip-header-ready .nav-link-item[aria-current="page"]) {
+        background: var(--contrast-raised);
+    }
+
+    :root[data-contrast="high"] :where(.logo-iffar, .iff-logo) {
+        padding: 5px;
+        border-radius: 6px;
+        background: #fff;
+    }
+
+    :root[data-contrast="high"] :where(input, select, textarea) { accent-color: var(--contrast-accent); }
+    :root[data-contrast="high"] :where(button, input, select, textarea, .btn-cancel, .btn-entrar) { transition: none; }
+    :root[data-contrast="high"] :where(input:not([type="checkbox"], [type="radio"]), select, textarea, .input-with-unit) {
+        background-color: var(--contrast-canvas);
+        color: var(--contrast-text);
+        border: 1px solid var(--contrast-line);
+    }
+    :root[data-contrast="high"] .duration-select {
+        background-image: url("data:image/svg+xml;charset=UTF-8,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23f8f7f4' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3e%3cpolyline points='6 9 12 15 18 9'%3e%3c/polyline%3e%3c/svg%3e");
+    }
+    :root[data-contrast="high"] .input-with-unit input { border: none; }
+    :root[data-contrast="high"] ::placeholder { color: var(--contrast-muted); opacity: 1; }
+    :root[data-contrast="high"] :focus-visible,
+    :root[data-contrast="high"] .form-group input[type="file"]:focus-visible,
+    :root[data-contrast="high"] .form-group input:focus-visible,
+    :root[data-contrast="high"] .form-group textarea:focus-visible { outline: 3px solid var(--contrast-accent); outline-offset: 3px; }
+
+    :root[data-contrast="high"] :where(
+        .chip-contrast, .chip-logout, .list-pager button, .board-toggle, .tab, .report-secondary,
+        .report-table > summary, .management-page button, .notification-page button, .btn-cancel,
+        .btn-terms-back, .btn-terms-print, .btn-terms-close, .modal-cancel-btn, .btn-cancel-inline
+    ) {
+        background: var(--contrast-raised);
+        color: var(--contrast-text);
+        border: 1px solid var(--contrast-line);
+    }
+
+    :root[data-contrast="high"] :where(
+        .btn-entrar, .btn-submit, .btn-enviar, .btn-save, .btn-register-new, .btn-edit-item,
+        .btn-concluir, .add-btn, .finish-btn, .modal-actions .action-btn, .btn-approve,
+        .btn-terms-accept, .report-button:not(.report-secondary), .management-page .management-primary,
+        .chip-contrast[aria-pressed="true"], .tab.active
+    ) {
+        background: var(--contrast-accent);
+        color: var(--contrast-ink);
+        border-color: var(--contrast-accent);
+    }
+
+    :root[data-contrast="high"] :where(.btn-deny, .btn-excluir, .btn-delete-inline, .modal-confirm-btn) {
+        background: #49292e;
+        color: var(--contrast-danger);
+        border-color: var(--contrast-danger);
+    }
+
+    :root[data-contrast="high"] button:disabled {
+        background: var(--contrast-canvas);
+        color: var(--contrast-muted);
+        border: 1px solid var(--contrast-line);
+        opacity: .82;
+    }
+
+    :root[data-contrast="high"] :where(.status-badge, .alert-badge, .status-icon, .renewal-badge) {
+        background: var(--contrast-raised);
+        border: 1px solid currentColor;
+    }
+    :root[data-contrast="high"] :where(.status-aprovado, .status-retirada, .status-aceito, .status-devolvido, .status-disponivel, .status-icon.green, .status.green) { color: var(--contrast-success); }
+    :root[data-contrast="high"] :where(.status-pendente, .status-indisponivel, .status-text-yellow, .status-icon.yellow, .status.yellow, .renewal-badge) { color: var(--contrast-accent); }
+    :root[data-contrast="high"] :where(.status-separando, .status-retirado, .status-icon.blue) { color: var(--contrast-info); }
+    :root[data-contrast="high"] :where(.status-negado, .status-cancelado, .status-icon.red, .status.red, .catalog-error) { color: var(--contrast-danger); }
+    :root[data-contrast="high"] .status-arquivado { color: var(--contrast-muted); }
+    :root[data-contrast="high"] :where(.kanban-column, .orders-history).drop-target { background: #233a31; border-color: var(--contrast-success); }
+    :root[data-contrast="high"] .management-user[aria-current="true"] { border-color: var(--contrast-accent); }
+    :root[data-contrast="high"] .notification-card.unread { background: #32291e; border-color: var(--contrast-accent); }
+    :root[data-contrast="high"] .chip-notification-count { color: var(--contrast-ink); background: var(--contrast-accent); }
+    :root[data-contrast="high"] :where(.modal-justification, .order-justification-box, .refusal-reason) {
+        color: var(--contrast-text);
+        background: var(--contrast-raised);
+        border-color: var(--contrast-line);
+    }
+    :root[data-contrast="high"] .justification-content { color: var(--contrast-text); }
+    :root[data-contrast="high"] #loginError {
+        color: var(--contrast-text);
+        background: #32291e;
+        border-color: var(--contrast-accent);
+    }
+    :root[data-contrast="high"] #reportMessage[data-error="true"] { color: var(--contrast-danger); }
+
+    @media (hover: hover) and (pointer: fine) {
+        :root[data-contrast="high"] :where(
+            .chip-header-ready .nav-link-item, .chip-contrast[aria-pressed="false"], .chip-logout,
+            .management-page button:not(.management-primary), .notification-page button,
+            .report-secondary, .btn-terms-print, .btn-terms-back
+        ):hover:not(:disabled) { background: var(--contrast-hover); }
+        :root[data-contrast="high"] :where(
+            .btn-entrar, .btn-submit, .btn-enviar, .btn-save, .btn-register-new, .btn-edit-item, .btn-concluir,
+            .add-btn, .finish-btn, .btn-approve, .btn-terms-accept, .management-primary, .chip-contrast[aria-pressed="true"]
+        ):hover:not(:disabled) { background: var(--primary-orange-hover); }
+    }
+}

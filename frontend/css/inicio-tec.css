@@ -161,20 +161,18 @@ body {
 /* Botão de fechar (X) - Ajustado para a nova estrutura */
 .modal-close-x { 
     position: absolute; 
-    top: 15px; 
-    right: 20px; 
+    top: 12px; 
+    right: 12px; 
+    min-width: 44px;
+    min-height: 44px;
     background: none; 
     border: none; 
     font-size: 30px; 
-    color: var(--primary-orange); 
+    color: #6e4200; 
     cursor: pointer; 
     z-index: 1010; /* Fica acima do scroll */
 }
 
-.modal-header-info h2 { margin: 0; padding-right: 44px; font-size: 1.8rem; font-weight: 700; }
-.modal-divider { border: 0; border-top: 1px solid #eee; margin: 15px 0; }
-
-.modal-close-x { position: absolute; top: 12px; right: 12px; min-width: 44px; min-height: 44px; background: none; border: none; font-size: 30px; color: var(--primary-orange); cursor: pointer; }
 .modal-header-info h2 { margin: 0; padding-right: 44px; font-size: 1.8rem; font-weight: 700; }
 .modal-divider { border: 0; border-top: 1px solid #eee; margin: 15px 0; }
 
