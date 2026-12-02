@@ -60,7 +60,7 @@ A migração foi aplicada ao banco local em 22/10/2026; a coluna não existe e a
 - **Fotos:** §7 RF11–12 pede WebP, 800×800 e entrada JPG/PNG/WebP até 5 MB. O código atual limita 2 MB, aceita também GIF/URL e não converte nem redimensiona. É necessário adequar o processamento ou revisar formalmente o requisito.
 - **Identificação de professores corrigida:** §7 RF20 distingue estudante/professor pelo domínio institucional. O perfil de nível 0 com domínio `@iffarroupilha.edu.br` recebe o rótulo Professor; o nível de solicitante permanece 0. Técnico e administrador têm precedência sobre o domínio, com verificação unitária da identificação e da ausência de acesso técnico para Professor.
 - **Caracteres no cadastro:** §5 RNF02 proíbe emojis/símbolos especiais; o validador atual não aplica essa proibição. A definição precisa preservar nomes técnicos válidos antes de impor uma lista de caracteres.
-- **Materiais antigos:** Supabase nas células C5:H6, C11:H11, D15:D18, D23:D26 e D33 é referência obsoleta. Recuperação de senha C17:H17 pertence ao Google. Modelos e protótipos antigos não justificam restaurar dados pessoais retirados do escopo, senha local ou agendamento de datas futuras. `PROBLEMAS_E_MELHORIAS.md` se declara histórico e contém lacunas que já foram resolvidas.
+- **Materiais antigos:** Supabase nas células C5:H6, C11:H11, D15:D18, D23:D26 e D33 é referência obsoleta. Recuperação de senha C17:H17 pertence ao Google. Modelos e protótipos antigos não justificam restaurar dados pessoais retirados do escopo, senha local ou agendamento de datas futuras.
 
 ## Etapas até dezembro de 2026
 
