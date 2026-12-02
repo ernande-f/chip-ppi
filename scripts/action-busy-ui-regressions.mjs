@@ -78,8 +78,16 @@ try {
 
         await page.goto(`${base}/pages/editar-perfil.html`);
         await page.waitForFunction(() => document.querySelector('#profileNameInput')?.value === 'Pessoa Teste');
-        await page.locator('#profileNameInput').fill('Pessoa Nome Corrigido');
         const save = page.locator('.btn-save');
+        const name = page.locator('#profileNameInput');
+        assert.equal(await save.isDisabled(), true);
+        await name.fill('Pessoa Nome Corrigido');
+        assert.equal(await save.isDisabled(), false);
+        await name.fill(' Pessoa Teste ');
+        assert.equal(await save.isDisabled(), true);
+        await name.press('Enter');
+        assert.equal(profileRequests.length, 0);
+        await name.fill('Pessoa Nome Corrigido');
         await save.dblclick();
         assert.equal(await save.isDisabled(), true);
         assert.equal(await save.innerText(), 'Salvando…');

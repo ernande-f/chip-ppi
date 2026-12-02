@@ -37,7 +37,7 @@ body { font-family: 'Inter', sans-serif; background-color: #fff; min-height: 100
 .edit-content { 
     display: flex; 
     align-items: flex-start; 
-    gap: 100px; /* Espaço generoso entre foto e form */
+    gap: clamp(24px, 5vw, 100px);
     padding-top: 20px;
 }
 
@@ -53,6 +53,7 @@ body { font-family: 'Inter', sans-serif; background-color: #fff; min-height: 100
 /* COLUNA DO FORMULÁRIO COM LARGURA EQUILIBRADA */
 .form-column { 
     flex: 1; 
+    min-width: 0;
     max-width: 850px; 
 }
 
@@ -94,14 +95,15 @@ body { font-family: 'Inter', sans-serif; background-color: #fff; min-height: 100
 }
 .redefine-btn:hover { background: #d2d2d2; }
 
-.form-buttons { display: flex; gap: 30px; margin-top: 50px; justify-content: center; }
-.btn-save { padding: 14px 0; width: 280px; border: none; border-radius: 10px; font-weight: bold; font-size: 16px; cursor: pointer; background: var(--primary-orange); }
-.btn-cancel { padding: 14px 0; width: 280px; border: none; border-radius: 10px; font-weight: bold; font-size: 16px; cursor: pointer; background: var(--light-orange); }
+.form-buttons { display: flex; flex-wrap: wrap; gap: clamp(12px, 3vw, 30px); margin-top: 50px; justify-content: center; }
+.btn-save { flex: 1 1 220px; max-width: 280px; min-height: 44px; padding: 14px 16px; border: none; border-radius: 10px; font-weight: bold; font-size: 16px; cursor: pointer; background: var(--primary-orange); }
+.btn-cancel { flex: 1 1 220px; max-width: 280px; min-height: 44px; padding: 14px 16px; border: none; border-radius: 10px; font-weight: bold; font-size: 16px; cursor: pointer; background: var(--light-orange); }
 
 .form-footer-note { text-align: center; margin-top: 30px; font-size: 13px; color: #888; }
 .profile-message { margin-top: 16px; line-height: 1.5; overflow-wrap: anywhere; }
 .profile-message:empty { display: none; }
-.btn-save:disabled { opacity: .65; cursor: wait; }
+.btn-save:disabled { opacity: .65; cursor: not-allowed; }
+#profileForm[aria-busy="true"] .btn-save { cursor: wait; }
 
 /* MODAIS E FOOTER */
 .modal-active { pointer-events: none; user-select: none; }
@@ -138,7 +140,7 @@ body { font-family: 'Inter', sans-serif; background-color: #fff; min-height: 100
     .form-group label { width: auto; font-size: 16px; }
     .form-group input { width: 100%; min-width: 0; }
     .form-buttons { gap: 12px; flex-wrap: wrap; margin-top: 30px; }
-    .form-buttons > button { flex: 1 1 180px; }
+    .form-buttons > button { flex: 1 1 180px; max-width: 100%; }
     .footer-container { flex-wrap: wrap; align-items: flex-start; gap: 24px; }
     .footer-col { flex: 1 1 180px; min-width: 0; }
     .processor-img { width: 96px; }
