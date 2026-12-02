@@ -4,8 +4,7 @@ import {
     getProfile,
     getStatusClass,
     isUserTechnical,
-    logout,
-    updateNavbarForRole
+    logout
 } from './api.js';
 
 function redirectToLogin() {
@@ -82,8 +81,6 @@ async function loadProfile() {
     document.getElementById('profileAvatar').textContent = initials;
     const headerAvatar = document.getElementById('headerAvatar');
     if (headerAvatar) headerAvatar.textContent = initials;
-
-    updateNavbarForRole(profile);
 
     const historyBanner = document.querySelector('.history-banner');
     const historyContainer = document.querySelector('.content-container');

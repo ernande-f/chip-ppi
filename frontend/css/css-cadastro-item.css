@@ -82,14 +82,20 @@ body {
 
 .form-group input, .form-group textarea {
     background-color: var(--input-bg);
-    border: none;
+    border: 1px solid transparent;
     border-radius: 8px;
     padding: 14px;
     font-size: 1rem;
-    outline: none;
     width: 100%;
     box-sizing: border-box;
-    height: 48px;
+    min-height: 48px;
+    height: auto;
+}
+
+.form-group input:focus-visible, .form-group textarea:focus-visible {
+    outline: 3px solid #965700;
+    outline-offset: 2px;
+    border-color: #965700;
 }
 
 .form-group textarea {

@@ -1,4 +1,4 @@
-import { getInitials, getSession, updateNavbarForRole, isUserTechnical, getNotificacoes } from './api.js';
+import { getInitials, getSession, isUserTechnical, getNotificacoes, logout } from './api.js';
 import { createContrastButton } from './accessibility.js';
 
 const globalStyle = document.createElement('link');
@@ -6,46 +6,21 @@ globalStyle.rel = 'stylesheet';
 globalStyle.href = '/css/global-ui.css';
 document.head.append(globalStyle);
 
-function createNavigation(profile, tools, signedIn) {
-    const menu = document.createElement('details');
-    menu.className = 'chip-menu';
-    const summary = document.createElement('summary');
-    summary.textContent = 'Menu';
-    const nav = document.createElement('nav');
-    nav.setAttribute('aria-label', 'Navegação do CHIP');
-    const links = signedIn
-        ? [['/', 'Catálogo'], ['/pedidos', 'Pedidos'], ['/notificacoes.html', 'Notificações'], ['/perfil', 'Meu perfil']]
-        : [['/', 'Catálogo'], ['/login', 'Entrar']];
-    if (isUserTechnical(profile)) links.splice(2, 0, ['/usuarios.html', 'Usuários'], ['/relatorios.html', 'Relatórios']);
-    for (const [href, label] of links) {
-        const link = document.createElement('a');
-        link.href = href;
-        link.textContent = label;
-        nav.append(link);
-    }
-    nav.append(createContrastButton());
-    menu.append(summary, nav);
-    tools.prepend(menu);
-    menu.addEventListener('keydown', (event) => {
-        if (event.key !== 'Escape' || !menu.open) return;
-        event.preventDefault();
-        menu.open = false;
-        summary.focus();
-    });
-    document.addEventListener('click', (event) => {
-        if (!menu.contains(event.target)) menu.open = false;
-    });
-    menu.addEventListener('focusout', (event) => {
-        if (event.relatedTarget && !menu.contains(event.relatedTarget)) menu.open = false;
-    });
+function navLink(href, label, aliases = []) {
+    const link = document.createElement('a');
+    link.href = href;
+    link.className = 'nav-link-item';
+    link.textContent = label;
+    if ([href, ...aliases].includes(location.pathname)) link.setAttribute('aria-current', 'page');
+    return link;
+}
 
-    if (!signedIn) return;
-
-    const notifications = document.createElement('a');
+function createNotificationsLink() {
+    const notifications = navLink('/notificacoes.html', '');
     notifications.id = 'notificationsLink';
-    notifications.href = '/notificacoes.html';
-    notifications.className = 'chip-notification-link';
+    notifications.classList.add('chip-notification-link');
     notifications.setAttribute('aria-label', 'Notificações');
+    notifications.title = 'Notificações';
     const bell = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
     bell.setAttribute('viewBox', '0 0 24 24');
     bell.setAttribute('fill', 'currentColor');
@@ -57,7 +32,7 @@ function createNavigation(profile, tools, signedIn) {
     count.className = 'chip-notification-count';
     count.hidden = true;
     notifications.append(bell, count);
-    tools.prepend(notifications);
+
     async function refreshCount() {
         const data = await getNotificacoes({ unreadOnly: 'true' }).catch(() => null);
         if (!data) return;
@@ -66,71 +41,84 @@ function createNavigation(profile, tools, signedIn) {
         count.hidden = unread === 0;
         notifications.setAttribute('aria-label', `Notificações: ${unread} não lida(s)`);
     }
-    refreshCount();
+    void refreshCount();
     window.addEventListener('chip-notifications-updated', refreshCount);
     window.addEventListener('focus', refreshCount);
     setInterval(() => { if (!document.hidden) refreshCount(); }, 60_000);
+    return notifications;
 }
 
-function ensureHeaderAvatarElement() {
-    const profilePic = document.querySelector('.profile-pic');
+function createProfileLink(name) {
+    const link = navLink('/perfil', '', ['/perfil-tec.html', '/pages/perfil.html']);
+    link.classList.add('chip-profile-link');
+    link.setAttribute('aria-label', 'Meu perfil');
+    link.title = 'Meu perfil';
+    const picture = document.createElement('span');
+    picture.className = 'profile-pic';
+    picture.id = 'headerAvatar';
+    picture.setAttribute('aria-hidden', 'true');
+    picture.textContent = getInitials(name);
+    link.append(picture);
+    return link;
+}
 
-    if (!profilePic) {
-        return null;
-    }
-
-    let headerAvatar = document.getElementById('headerAvatar');
-
-    if (!headerAvatar) {
-        profilePic.replaceChildren();
-        headerAvatar = document.createElement('span');
-        headerAvatar.id = 'headerAvatar';
-        profilePic.appendChild(headerAvatar);
-    }
-
-    return headerAvatar;
+function createLogoutButton() {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'chip-logout';
+    button.textContent = 'Sair';
+    button.addEventListener('click', async () => {
+        if (!window.confirm('Deseja encerrar sua sessão?')) return;
+        button.disabled = true;
+        try {
+            await logout();
+            window.location.assign('/login');
+        } catch (error) {
+            button.disabled = false;
+            alert(error.message || 'Não foi possível encerrar a sessão.');
+        }
+    });
+    return button;
 }
 
 document.addEventListener('DOMContentLoaded', async () => {
-    const inactiveSearch = document.querySelector('.navbar .search-bar input[readonly]');
-    if (inactiveSearch) {
-        const catalogLink = document.createElement('a');
-        catalogLink.href = '/';
-        catalogLink.className = 'nav-link-item nav-text-bold chip-catalog-link';
-        catalogLink.textContent = 'Explorar catálogo';
-        inactiveSearch.parentElement.replaceWith(catalogLink);
-    }
-    document.querySelectorAll('.navbar .icon-notification, .navbar .sino-img').forEach((icon) => icon.remove());
-    const profileLink = document.querySelector('.navbar .profile-pic')?.closest('a')
-        || document.querySelector('.navbar .nav-links > a[href="/perfil"], .navbar .nav-links > a[href="/perfil-tec.html"]');
-    if (profileLink && !profileLink.querySelector('.profile-pic')) {
-        const avatar = document.createElement('div');
-        avatar.className = 'profile-pic';
-        profileLink.replaceChildren(avatar);
-    }
-    profileLink?.classList.add('chip-profile-link');
-    profileLink?.setAttribute('aria-label', 'Seu perfil');
-    const nav = document.querySelector('.navbar .nav-links');
-    const tools = document.createElement('div');
-    tools.className = 'chip-tools';
-    nav?.append(tools);
+    const navbar = document.querySelector('.navbar');
+    const nav = navbar?.querySelector('.nav-links');
+    if (!nav) return;
+
+    navbar.querySelector('.search-bar input[readonly]')?.closest('.search-bar').remove();
+    navbar.querySelector('.logo-img')?.closest('a').setAttribute('aria-label', 'Catálogo do CHIP');
+    nav.setAttribute('role', 'navigation');
+    nav.setAttribute('aria-label', 'Navegação principal');
 
     try {
         const { profile, user } = await getSession();
-        profileLink?.setAttribute('aria-label', user ? 'Seu perfil' : 'Entrar');
-        if (nav) {
-            createNavigation(profile, tools, Boolean(user));
-            nav.closest('.navbar').classList.add('chip-header-ready');
+        const tools = document.createElement('div');
+        tools.className = 'chip-tools';
+        tools.setAttribute('role', 'group');
+        tools.setAttribute('aria-label', 'Conta e acessibilidade');
+        nav.replaceChildren();
+        nav.hidden = !user;
+        if (user) {
+            const technical = isUserTechnical(profile);
+            nav.append(navLink(technical ? '/pedidos.html' : '/pedidos', 'Pedidos', ['/pages/pedidos.html', '/pages/seus-pedidos.html']));
+            if (technical) {
+                nav.append(
+                    navLink('/usuarios.html', 'Usuários', ['/pages/usuarios.html']),
+                    navLink('/relatorios.html', 'Relatórios', ['/pages/relatorios.html'])
+                );
+            }
+            tools.append(
+                createNotificationsLink(),
+                createContrastButton(),
+                createProfileLink(profile?.nome || user.user_metadata?.name || user.email),
+                createLogoutButton()
+            );
+        } else {
+            tools.append(createContrastButton(), navLink('/login', 'Entrar', ['/pages/login.html']));
         }
-        if (!user) return;
-        const headerAvatar = ensureHeaderAvatarElement();
-
-        if (headerAvatar) {
-            const displayName = profile?.nome || user?.user_metadata?.name || user?.email || '';
-            headerAvatar.textContent = getInitials(displayName);
-        }
-
-        updateNavbarForRole(profile);
+        navbar.append(tools);
+        navbar.classList.add('chip-header-ready');
     } catch (error) {
         console.error('Erro ao validar sessão:', error);
         window.location.href = '/login';

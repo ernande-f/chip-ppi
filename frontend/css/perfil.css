@@ -12,6 +12,7 @@
 
 * { margin: 0; padding: 0; box-sizing: border-box; }
 body { font-family: 'Inter', sans-serif; background-color: var(--bg-light); color: var(--text-dark); display: flex; flex-direction: column; min-height: 100vh; }
+:focus-visible { outline: 3px solid #965700; outline-offset: 2px; }
 
 .container { padding: 20px 20px; flex: 1; width: 100%; max-width: 1100px; margin: 0 auto; }
 
@@ -55,9 +56,9 @@ body { font-family: 'Inter', sans-serif; background-color: var(--bg-light); colo
 .orders-list { display: grid; gap: 18px; }
 .order-card { background-color: var(--bg-card); border-radius: 15px; padding: 30px; box-shadow: var(--shadow); }
 .order-id { display: flex; align-items: center; gap: 15px; margin-bottom: 15px; }
-.status-aceito { color: #2f8f3e; font-weight: bold; text-transform: capitalize; }
+.status-aceito { color: #1d6f2c; font-weight: bold; text-transform: capitalize; }
 .status-negado { color: #c0392b; font-weight: bold; text-transform: capitalize; }
-.status-pendente { color: #cc8a1d; font-weight: bold; text-transform: capitalize; }
+.status-pendente { color: #7d4e00; font-weight: bold; text-transform: capitalize; }
 .order-meta { display: flex; gap: 60px; font-size: 13px; color: #666; margin-bottom: 20px; }
 .order-text { font-size: 14px; color: #555; line-height: 1.6; text-align: justify; }
 .empty-state { background: #f7f3ed; border-radius: 15px; padding: 22px 24px; color: #6f6255; }

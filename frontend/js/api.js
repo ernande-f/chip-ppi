@@ -151,6 +151,10 @@ export async function transitionPedido(id, action, reason = null, returnItems, r
     });
 }
 
+export async function transitionPedidosEmLote(orderIds, action) {
+    return apiRequest('/api/gestao/pedidos/lote', { method: 'PATCH', body: { orderIds, action } });
+}
+
 export async function apiRequest(url, options = {}) {
     const config = {
         credentials: 'same-origin',
@@ -185,6 +189,8 @@ export function getInitials(name) {
         .join('') || 'CH';
 }
 
+const dayFormatter = new Intl.DateTimeFormat('pt-BR');
+
 export function formatDate(dateString) {
     if (!dateString) {
         return 'Não informado';
@@ -201,7 +207,7 @@ export function formatDate(dateString) {
         return 'Data inválida';
     }
 
-    return new Intl.DateTimeFormat('pt-BR').format(date);
+    return dayFormatter.format(date);
 }
 
 export function getStatusClass(status) {
@@ -233,27 +239,6 @@ export function isUserTechnical(profile) {
            strLevel === '1' || strLevel === '2' ||
            strLevel === 'tecnico' || strLevel === 'adm' || strLevel === 'administrador' ||
            label === 'tecnico' || label === 'adm' || label === 'administrador';
-}
-
-export function updateNavbarForRole(profile) {
-    if (!profile) return;
-    const isTechnical = isUserTechnical(profile);
-
-    if (isTechnical) {
-        const cartIcons = document.querySelectorAll('.navbar .nav-cart-icon');
-        cartIcons.forEach((icon) => {
-            icon.style.display = 'none';
-        });
-
-        const navPedidosLinks = document.querySelectorAll('.nav-links a[href="/pedidos"], .nav-links a[href="/pedidos.html"]');
-        navPedidosLinks.forEach((link) => {
-            link.href = '/pedidos.html';
-            const textEl = link.querySelector('.nav-text-bold, span');
-            if (textEl) {
-                textEl.textContent = 'Pedidos';
-            }
-        });
-    }
 }
 
 let _sessionPromise = null;

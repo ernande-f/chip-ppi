@@ -58,7 +58,7 @@ async function checkLayout(page, label, width) {
         const visible = node => node.getClientRects().length && getComputedStyle(node).visibility !== 'hidden';
         const outside = [];
         // Inspect actual content bounds: overflow:hidden must not make a broken layout pass.
-        for (const node of document.querySelectorAll('.navbar, .navbar > *, .navbar a, .navbar summary, .inventory-header, .item-card, .item-data, .item-info, .main-footer, .footer-container, .footer-col, .footer-col-icon, .footer-col img')) {
+        for (const node of document.querySelectorAll('.navbar, .navbar > *, .navbar a, .navbar button, .inventory-header, .item-card, .item-data, .item-info, .main-footer, .footer-container, .footer-col, .footer-col-icon, .footer-col img')) {
             if (!visible(node)) continue;
             const rect = node.getBoundingClientRect();
             if (rect.left < -1 || rect.right > innerWidth + 1) outside.push(`${node.tagName}.${node.className}: ${rect.left}..${rect.right}`);
@@ -73,14 +73,14 @@ async function checkLayout(page, label, width) {
                 if (line.left < -1 || line.right > innerWidth + 1) footerText.push(`Texto cortado: ${node.textContent.trim()}`);
             }
         }
-        const tinyControls = [...document.querySelectorAll('.navbar a, .navbar summary, .btn-register-new, .btn-edit-item, .add-btn, #managementStatus, #catalogCategory')]
+        const tinyControls = [...document.querySelectorAll('.navbar a, .navbar button, .btn-register-new, .btn-edit-item, .add-btn, #managementStatus, #catalogCategory')]
             .filter(visible).filter(node => { const rect = node.getBoundingClientRect(); return rect.width < 43.5 || rect.height < 43.5; })
             .map(node => `${node.tagName}.${node.className}: ${node.getBoundingClientRect().width}x${node.getBoundingClientRect().height}`);
         const smallInputs = [...document.querySelectorAll('.navbar input, #managementStatus, #catalogCategory')]
             .filter(visible).filter(node => parseFloat(getComputedStyle(node).fontSize) < 16).map(node => node.id);
         const header = document.querySelector('.navbar').getBoundingClientRect();
         const search = document.querySelector('.navbar .search-bar').getBoundingClientRect();
-        const firstRow = [...document.querySelectorAll('.navbar .logo-container, .navbar .chip-profile-link, .navbar .chip-notification-link, .navbar .chip-menu > summary')]
+        const firstRow = [...document.querySelectorAll('.navbar .logo-container, .navbar .chip-tools a, .navbar .chip-tools button')]
             .filter(visible).map(node => { const rect = node.getBoundingClientRect(); return { top: rect.top, bottom: rect.bottom, center: rect.top + rect.height / 2 }; });
         return { outside, footerText, tinyControls, smallInputs, headerHeight: header.height, searchTop: search.top, firstRow, scrollWidth: document.documentElement.scrollWidth, viewport: innerWidth };
     });
@@ -90,27 +90,29 @@ async function checkLayout(page, label, width) {
     assert.deepEqual(geometry.smallInputs, [], `${label}: controle de formulário menor que 16px`);
     assert.ok(geometry.scrollWidth <= geometry.viewport, `${label}: rolagem horizontal`);
     if (width <= 400) {
-        assert.ok(geometry.headerHeight <= 150, `${label}: cabeçalho usa ${geometry.headerHeight}px`);
+        assert.ok(geometry.headerHeight <= 190, `${label}: cabeçalho usa ${geometry.headerHeight}px`);
         const centers = geometry.firstRow.map(rect => rect.center);
         assert.ok(Math.max(...centers) - Math.min(...centers) <= 4, `${label}: controles do cabeçalho quebraram em várias linhas`);
-        assert.ok(geometry.searchTop >= Math.max(...geometry.firstRow.map(rect => rect.bottom)), `${label}: busca deve ocupar a segunda linha`);
+        assert.ok(geometry.searchTop >= Math.max(...geometry.firstRow.map(rect => rect.bottom)), `${label}: busca deve ficar sob a primeira linha`);
     }
 }
 
-async function checkMenu(page, role) {
-    const summary = page.locator('.chip-menu > summary');
-    await summary.focus();
-    await page.keyboard.press('Enter');
-    const menu = page.locator('.chip-menu nav');
-    await menu.waitFor({ state: 'visible' });
-    const controls = menu.locator('a, button');
-    assert.equal(await menu.getByRole('link', { name: 'Catálogo', exact: true }).count(), 1);
-    assert.equal(await menu.getByRole('link', { name: 'Relatórios', exact: true }).count(), role === 'admin' ? 1 : 0);
-    if (role === 'visitor') assert.equal(await menu.getByRole('link', { name: 'Entrar', exact: true }).count(), 1);
-    for (let index = 0; index < await controls.count(); index++) {
+async function checkNavbar(page, role) {
+    const navbar = page.locator('.navbar');
+    const logo = navbar.getByRole('link', { name: 'Catálogo do CHIP' });
+    await logo.focus();
+    const controls = navbar.locator('a:visible, input:visible, button:visible');
+    assert.equal(await logo.getAttribute('href'), '/');
+    assert.equal(await navbar.getByText('Menu', { exact: true }).count(), 0);
+    for (const name of ['Usuários', 'Relatórios']) {
+        assert.equal(await navbar.getByRole('link', { name, exact: true }).count(), role === 'admin' ? 1 : 0);
+    }
+    assert.equal(await navbar.getByRole('button', { name: 'Sair', exact: true }).count(), role === 'visitor' ? 0 : 1);
+    assert.equal(await navbar.getByRole('link', { name: 'Entrar', exact: true }).count(), role === 'visitor' ? 1 : 0);
+    for (let index = 1; index < await controls.count(); index++) {
         await page.keyboard.press('Tab');
-        assert.equal(await controls.nth(index).evaluate(node => node === document.activeElement), true, `${role}: ordem de foco do menu`);
-        assert.ok(await controls.nth(index).evaluate(node => { const rect = node.getBoundingClientRect(); return rect.left >= 0 && rect.right <= innerWidth && rect.top >= 0 && rect.bottom <= innerHeight && rect.height >= 44; }), `${role}: ação do menu cortada`);
+        assert.equal(await controls.nth(index).evaluate(node => node === document.activeElement), true, `${role}: ordem de foco do cabeçalho`);
+        assert.ok(await controls.nth(index).evaluate(node => { const rect = node.getBoundingClientRect(); return rect.left >= 0 && rect.right <= innerWidth && rect.top >= 0 && rect.bottom <= innerHeight && rect.height >= 44; }), `${role}: ação do cabeçalho cortada`);
     }
     const contrast = page.locator('#contrastToggle');
     await contrast.focus();
@@ -119,9 +121,6 @@ async function checkMenu(page, role) {
     assert.equal(await contrast.getAttribute('aria-pressed'), 'true');
     await page.keyboard.press('Space');
     assert.equal(await page.locator('html').getAttribute('data-contrast'), 'normal');
-    await page.keyboard.press('Escape');
-    assert.equal(await page.locator('.chip-menu').evaluate(node => node.open), false);
-    assert.equal(await summary.evaluate(node => node === document.activeElement), true);
 }
 
 async function checkEditor(page) {
@@ -179,7 +178,7 @@ try {
                     await page.setViewportSize({ width, height: 833 });
                     await page.goto(`${base}/pages/${path}.html`);
                     await page.locator(cardSelector).first().waitFor();
-                    await page.locator('.chip-menu > summary').waitFor();
+                    await page.locator('.navbar.chip-header-ready').waitFor();
                     await checkLayout(page, `${name}/${role}/${width}px`, width);
                     if (role === 'admin' && [400, 1280].includes(width)) {
                         await page.screenshot({ path: join(artifacts, `${name}-${width}-top.png`) });
@@ -190,7 +189,7 @@ try {
                 await page.setViewportSize({ width: 400, height: 833 });
                 await page.goto(`${base}/pages/${path}.html`);
                 await page.locator(cardSelector).first().waitFor();
-                await checkMenu(page, role);
+                await checkNavbar(page, role);
                 const search = page.locator(role === 'admin' ? '#managementSearch' : '#catalogSearch');
                 const searched = page.waitForResponse(response => { const url = new URL(response.url()); return url.pathname === '/api/produtos' && url.searchParams.get('search') === 'Multímetro'; });
                 await search.fill('Multímetro');
