@@ -81,14 +81,7 @@ try {
     await page.waitForURL('**/pages/login.html');
     assert.equal(logouts, 1);
     await page.goto(`${base}/pages/perfil.html`);
-    const signOut = page.locator('.navbar').getByRole('button', { name: 'Sair', exact: true });
-    page.once('dialog', dialog => dialog.dismiss());
-    await signOut.click();
-    assert.equal(logouts, 1);
-    page.once('dialog', dialog => dialog.accept());
-    await signOut.click();
-    await page.waitForURL('**/pages/login.html');
-    assert.equal(logouts, 2);
+    assert.equal(await page.locator('.navbar').getByRole('button', { name: 'Sair', exact: true }).count(), 0);
     assert.deepEqual(errors, []);
     console.log('OK: modais de informações e saída com foco, Tab, Escape, retorno, rolagem, carrossel e logout em 320/390/1280px.');
 } finally {

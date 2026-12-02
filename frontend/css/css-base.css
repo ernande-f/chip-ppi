@@ -27,7 +27,8 @@ body {
 
 /* --- ESTRUTURA --- */
 .container { 
-    padding: 40px 5%; 
+    padding-block: 40px;
+    padding-inline: 28px;
     flex: 1; /* Faz o conteúdo crescer e empurrar o footer para o fim da tela */
 }
 
@@ -37,7 +38,7 @@ body {
     align-items: center;
     justify-content: space-between;
     gap: 24px;
-    padding: 18px 5%;
+    padding: 18px max(28px, calc((100% - 1224px) / 2));
     background: white;
     border-bottom: 1px solid var(--border-gray);
 }
@@ -134,7 +135,8 @@ body {
 /* --- FOOTER --- */
 .main-footer {
     background-color: #fff;
-    padding: 40px 5%;
+    padding-block: 40px;
+    padding-inline: 28px;
     border-top: 1px solid #e0e0e0;
     margin-top: 48px;
 }
@@ -144,7 +146,7 @@ body {
     grid-template-columns: minmax(80px, 120px) repeat(3, minmax(0, 1fr));
     align-items: start;
     gap: 32px;
-    max-width: 1300px;
+    max-width: 1224px;
     margin: 0 auto;
 }
 
@@ -209,7 +211,7 @@ body {
 }
 
 @media (max-width: 600px) {
-    .main-footer { margin-top: 32px; padding: 28px 5%; }
+    .main-footer { margin-top: 32px; padding-block: 28px; padding-inline: 16px; }
     .footer-container { grid-template-columns: minmax(0, 1fr); gap: 20px; }
     .footer-col-icon { max-width: 80px; }
 }

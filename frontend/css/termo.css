@@ -1,8 +1,11 @@
 .terms-container {
     width: 100%;
-    max-width: 47rem;
-    margin: clamp(28px, 5vw, 60px) auto;
-    padding-inline: clamp(16px, 4vw, 28px);
+    margin-block: clamp(28px, 5vw, 60px);
+    margin-inline: auto;
+}
+
+.terms-container :is(.terms-intro-text, .terms-list) {
+    max-width: 68ch;
 }
 
 .terms-header-box {
