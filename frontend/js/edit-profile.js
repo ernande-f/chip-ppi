@@ -2,7 +2,6 @@ import {
     getInitials,
     getProfile,
     isUserTechnical,
-    updateNavbarForRole,
     updateProfile
 } from './api.js';
 
@@ -40,15 +39,21 @@ async function loadProfile() {
     if (roleSpan) roleSpan.textContent = roleLabel;
 
     applyAvatar(profile.nome);
-    updateNavbarForRole(profile);
+    return (profile.nome || '').trim();
 }
 
 document.addEventListener('DOMContentLoaded', async () => {
     const profileForm = document.getElementById('profileForm');
     const cancelEdit = document.getElementById('cancelEdit');
     const saveButton = profileForm?.querySelector('[type="submit"]');
+    const nameInput = document.getElementById('profileNameInput');
     const message = document.getElementById('profileMessage');
+    let savedName = null;
     let saving = false;
+
+    function updateSaveButton() {
+        saveButton.disabled = saving || savedName === null || nameInput.value.trim() === savedName;
+    }
 
     if (cancelEdit) {
         cancelEdit.addEventListener('click', () => {
@@ -57,14 +62,15 @@ document.addEventListener('DOMContentLoaded', async () => {
     }
 
     if (profileForm) {
+        nameInput.addEventListener('input', updateSaveButton);
         profileForm.addEventListener('submit', async (event) => {
             event.preventDefault();
-            if (saving) return;
+            const name = nameInput.value.trim();
+            if (saving || savedName === null || name === savedName) return;
 
-            const name = document.getElementById('profileNameInput')?.value.trim();
             if (!name || name.length < 3 || name.length > 60) {
                 message.textContent = 'Informe um nome válido entre 3 e 60 caracteres.';
-                document.getElementById('profileNameInput').focus();
+                nameInput.focus();
                 return;
             }
 
@@ -76,6 +82,7 @@ document.addEventListener('DOMContentLoaded', async () => {
             message.textContent = 'Salvando alterações…';
             try {
                 await updateProfile({ name });
+                savedName = name;
                 applyAvatar(name);
                 message.textContent = 'Perfil atualizado com sucesso.';
                 window.location.href = '/perfil';
@@ -84,7 +91,7 @@ document.addEventListener('DOMContentLoaded', async () => {
                 message.textContent = error.message || 'Não foi possível salvar as alterações. Tente novamente.';
             } finally {
                 saving = false;
-                saveButton.disabled = false;
+                updateSaveButton();
                 saveButton.textContent = 'Salvar alterações';
                 profileForm.setAttribute('aria-busy', 'false');
                 if (focus === saveButton && document.activeElement === document.body) saveButton.focus();
@@ -93,7 +100,8 @@ document.addEventListener('DOMContentLoaded', async () => {
     }
 
     try {
-        await loadProfile();
+        savedName = await loadProfile();
+        updateSaveButton();
     } catch (error) {
         console.error('Erro ao carregar perfil para edição:', error);
         redirectToLogin();
