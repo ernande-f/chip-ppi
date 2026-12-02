@@ -4,6 +4,9 @@ import express from 'express';
 import { chromium } from 'playwright';
 
 const app = express();
+const motivo = `Conferência de devolução <img src="/invalido" alt="texto literal">. ${'A'.repeat(400)}`;
+let bloqueio = { manual: true, motivo, ate: '2026-11-30' };
+app.get('/api/auth/blocked-login', (_req, res) => res.json({ bloqueio }));
 app.use(express.static('frontend'));
 const server = app.listen(0, '127.0.0.1');
 await once(server, 'listening');
@@ -24,7 +27,7 @@ try {
         await contrast.waitFor();
         assert.equal(await page.locator('html').getAttribute('data-contrast'), 'high');
         assert.equal(await contrast.getAttribute('aria-pressed'), 'true');
-        assert.equal(await page.locator('.right-side').evaluate(node => getComputedStyle(node).backgroundColor), 'rgb(0, 0, 0)');
+        assert.equal(await page.locator('.right-side').evaluate(node => getComputedStyle(node).backgroundColor), 'rgb(32, 34, 40)');
         assert.ok(await contrast.evaluate(node => {
             const rect = node.getBoundingClientRect();
             return rect.width >= 44 && rect.height >= 44 && rect.left >= 0 && rect.right <= innerWidth;
@@ -36,6 +39,21 @@ try {
         assert.equal(await page.evaluate(() => localStorage.getItem('chip-contrast')), 'normal');
         assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
     }
+
+    await page.setViewportSize({ width: 320, height: 480 });
+    await page.goto(`${url}?error=blocked`);
+    await page.waitForFunction(reason => document.getElementById('loginError').textContent.includes(reason), motivo);
+    const notice = page.getByRole('alert');
+    assert.match(await notice.innerText(), /Motivo do bloqueio administrativo/);
+    assert.match(await notice.innerText(), /atraso na devolução.*30\/11\/2026/);
+    assert.equal(await notice.locator('img').count(), 0);
+    assert.ok(await notice.evaluate(node => node.getBoundingClientRect().top >= 0 && node.scrollWidth <= node.clientWidth));
+    const signIn = page.getByRole('link', { name: 'Entrar com Google' });
+    await signIn.focus();
+    assert.ok(await signIn.evaluate(node => node.getBoundingClientRect().bottom <= innerHeight));
+    bloqueio = null;
+    await page.reload();
+    await page.getByText('Consulte a administração do laboratório', { exact: false }).waitFor();
 
     const systemPage = await browser.newPage({ viewport: { width: 1280, height: 844 }, contrast: 'more', reducedMotion: 'reduce' });
     systemPage.on('pageerror', error => errors.push(error.message));

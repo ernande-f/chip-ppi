@@ -17,8 +17,9 @@ html {
 
 .container {
     display: flex;
-    width: 100vw;
-    height: 100vh;
+    width: 100%;
+    min-height: 100vh;
+    min-height: 100dvh;
     background: #fff;
 }
 
@@ -63,8 +64,9 @@ html {
     background: none;
     border: none;
     padding: 0;
+    min-width: 44px;
+    min-height: 44px;
     cursor: pointer;
-    outline: none;
     transition: transform 0.2s ease;
     display: flex;
     align-items: center;
@@ -105,6 +107,8 @@ html {
     overflow-y: auto;
 }
 
+.right-side { justify-content: safe center; }
+
 .logo-iffar {
     position: absolute;
     top: 40px;
@@ -141,6 +145,17 @@ html {
     color: #555;
     font-weight: 600;
     margin-bottom: 30px;
+}
+
+#loginError {
+    padding: 12px 16px;
+    border: 1px solid #cba977;
+    border-radius: 8px;
+    background: #fff7eb;
+    color: #54320f;
+    line-height: 1.5;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
 }
 
 .form-container {
@@ -370,19 +385,21 @@ select {
     }
 
     .left-panel {
-        display: none;
+        flex: 0 0 auto;
+        padding: 10px 20px;
+        background-image: none;
     }
 
     .right-side,
     .right-panel {
         width: 100%;
-        padding: 40px 20px;
+        padding: 24px 20px 32px;
     }
 
     .logo-container,
     .logo-iffar {
         position: static;
-        margin-bottom: 40px;
+        margin-bottom: 24px;
         text-align: right;
     }
 }

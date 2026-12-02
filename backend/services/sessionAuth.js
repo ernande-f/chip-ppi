@@ -1,8 +1,23 @@
+import { randomUUID } from 'node:crypto';
 import jwt from 'jsonwebtoken';
 import '../config.js';
 
 const SESSION_COOKIE = 'authcookie';
 const SESSION_DURATION_SECONDS = 2 * 24 * 60 * 60;
+const BLOCKED_LOGIN_COOKIE = 'blocked_login';
+const BLOCKED_LOGIN_PATH = '/api/auth/blocked-login';
+const BLOCKED_LOGIN_AUDIENCE = 'chip-blocked-login';
+const BLOCKED_LOGIN_DURATION_SECONDS = 120;
+const MAX_PENDING_BLOCKED_LOGIN_JTIS = 10_000;
+const pendingBlockedLoginJtis = new Map();
+
+function pruneExpiredBlockedLoginJtis(now = Date.now()) {
+    for (const [jti, expiresAt] of pendingBlockedLoginJtis) {
+        if (expiresAt <= now) {
+            pendingBlockedLoginJtis.delete(jti);
+        }
+    }
+}
 
 export function getSessionSecret() {
     const secret = process.env.APP_SESSION_SECRET;
@@ -14,13 +29,12 @@ export function getSessionSecret() {
     return secret;
 }
 
-function getCookieOptions() {
+function cookieOptions(path, sameSite = 'Lax') {
     return {
         httpOnly: true,
         secure: process.env.NODE_ENV === 'production',
-        sameSite: 'Lax',
-        path: '/',
-        maxAge: SESSION_DURATION_SECONDS * 1000
+        sameSite,
+        path
     };
 }
 
@@ -48,12 +62,66 @@ export function createSessionToken(user) {
 }
 
 export function setSessionCookie(res, user) {
-    res.cookie(SESSION_COOKIE, createSessionToken(user), getCookieOptions());
+    res.cookie(SESSION_COOKIE, createSessionToken(user), { ...cookieOptions('/'), maxAge: SESSION_DURATION_SECONDS * 1000 });
 }
 
 export function clearSessionCookie(res) {
-    const { maxAge, ...options } = getCookieOptions();
-    res.clearCookie(SESSION_COOKIE, options);
+    res.clearCookie(SESSION_COOKIE, cookieOptions('/'));
+}
+
+export function setBlockedLoginCookie(res, authUserId) {
+    if (typeof authUserId !== 'string' || !authUserId) {
+        throw new Error('Identificador de usuário inválido para o aviso de bloqueio.');
+    }
+    const now = Date.now();
+    pruneExpiredBlockedLoginJtis(now);
+    while (pendingBlockedLoginJtis.size >= MAX_PENDING_BLOCKED_LOGIN_JTIS) {
+        const oldestJti = pendingBlockedLoginJtis.keys().next().value;
+        pendingBlockedLoginJtis.delete(oldestJti);
+    }
+    const jti = randomUUID();
+    const token = jwt.sign({}, getSessionSecret(), {
+        algorithm: 'HS256',
+        issuer: 'chip-ppi',
+        audience: BLOCKED_LOGIN_AUDIENCE,
+        subject: authUserId,
+        jwtid: jti,
+        expiresIn: BLOCKED_LOGIN_DURATION_SECONDS
+    });
+    pendingBlockedLoginJtis.set(jti, now + BLOCKED_LOGIN_DURATION_SECONDS * 1000);
+    res.cookie(BLOCKED_LOGIN_COOKIE, token, {
+        ...cookieOptions(BLOCKED_LOGIN_PATH, 'Strict'),
+        maxAge: BLOCKED_LOGIN_DURATION_SECONDS * 1000
+    });
+}
+
+export function clearBlockedLoginCookie(res) {
+    res.clearCookie(BLOCKED_LOGIN_COOKIE, cookieOptions(BLOCKED_LOGIN_PATH, 'Strict'));
+}
+
+export function consumeBlockedLoginCookie(req, res) {
+    const token = req.cookies?.[BLOCKED_LOGIN_COOKIE];
+    if (!token) return null;
+    clearBlockedLoginCookie(res);
+    const now = Date.now();
+    pruneExpiredBlockedLoginJtis(now);
+    try {
+        const payload = jwt.verify(token, getSessionSecret(), {
+            algorithms: ['HS256'],
+            issuer: 'chip-ppi',
+            audience: BLOCKED_LOGIN_AUDIENCE
+        });
+        if (!payload || typeof payload !== 'object') return null;
+        if (typeof payload.sub !== 'string' || !payload.sub) return null;
+        if (typeof payload.jti !== 'string' || !payload.jti) return null;
+        const expiresAt = pendingBlockedLoginJtis.get(payload.jti);
+        if (!expiresAt || expiresAt <= now) return null;
+        pendingBlockedLoginJtis.delete(payload.jti);
+        return payload.sub;
+    } catch (error) {
+        if (error instanceof jwt.JsonWebTokenError) return null;
+        throw error;
+    }
 }
 
 export function verifySessionToken(token) {
