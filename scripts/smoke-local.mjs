@@ -45,7 +45,7 @@ try {
         try {
             await setup.unsafe(schema);
             if (connection === target) await setup`ALTER TABLE usuario DROP COLUMN session_version`;
-            for (const file of ['google_login', 'reservations', 'google_only', 'indexes', 'session_version', 'pickup_deadline', 'return_conditions', 'loan_renewals', 'user_management', 'notifications', 'inventory_usage', 'remove_cpf']) await setup.unsafe(await readFile(`database/migrations/${file}.sql`, 'utf8'));
+            for (const file of ['google_login', 'reservations', 'google_only', 'indexes', 'session_version', 'pickup_deadline', 'return_conditions', 'loan_renewals', 'user_management', 'notifications', 'inventory_usage', 'remove_cpf', 'report_indexes']) await setup.unsafe(await readFile(`database/migrations/${file}.sql`, 'utf8'));
         } finally { await setup.release(); }
     }
     const { upsertGoogleUserProfile } = await import('../backend/services/userProfile.js');
@@ -481,7 +481,7 @@ try {
     await db`UPDATE pedido SET data_aprovacao = NULL WHERE id_pedido = ${order.id_pedido}`;
     await run('scripts/apply-migration.mjs', { DATABASE_URL: urls[0] }, ['database/migrations/pickup_deadline.sql']);
     assert.equal((await db`SELECT data_aprovacao = current_date AS backfilled FROM pedido WHERE id_pedido = ${order.id_pedido}`)[0].backfilled, true);
-    const migrationPaths = ['database/schema.sql', ...['google_login', 'reservations', 'google_only', 'indexes', 'session_version', 'pickup_deadline', 'return_conditions', 'loan_renewals', 'user_management', 'notifications', 'inventory_usage', 'remove_cpf'].map(file => `database/migrations/${file}.sql`)];
+    const migrationPaths = ['database/schema.sql', ...['google_login', 'reservations', 'google_only', 'indexes', 'session_version', 'pickup_deadline', 'return_conditions', 'loan_renewals', 'user_management', 'notifications', 'inventory_usage', 'remove_cpf', 'report_indexes'].map(file => `database/migrations/${file}.sql`)];
     await run('scripts/apply-migration.mjs', { DATABASE_URL: urls[0] }, migrationPaths);
     assert.equal((await db`SELECT count(*)::int AS n FROM pedido`)[0].n, expectedOrderCount);
     assert.equal((await db`SELECT estoque_total FROM produto WHERE id_produto = ${product.id_produto}`)[0].estoque_total, 3);

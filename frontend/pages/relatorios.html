@@ -22,57 +22,433 @@
             <section class="page-header">
                 <h1>Relatórios</h1>
             </section>
-            <form id="reportFilters" class="report-filters">
-                <label for="reportStart">Início do período<input type="date" id="reportStart" name="inicio" required></label>
-                <label for="reportEnd">Até (inclusive)<input type="date" id="reportEnd" name="fim" required></label>
-                <label for="reportStatus">Situação atual dos pedidos<select id="reportStatus" name="status" aria-describedby="reportFilterScope">
-                    <option value="">Todas as situações</option>
-                    <option>Pendente</option><option>Aprovado</option><option>Em separação</option><option>Pronto para retirada</option>
-                    <option>Retirado</option><option>Devolvido</option><option>Negado</option><option>Cancelado</option><option>Expirado</option>
-                </select></label>
-                <button class="report-button" id="reportApply" type="submit">Gerar relatório</button>
-                <p id="reportFilterScope" class="report-note report-filter-scope">A situação filtra os detalhes de pedidos. As estatísticas de uso do acervo consideram todas as retiradas no período.</p>
-            </form>
-            <p id="reportMessage" class="report-message" role="status" aria-live="polite">Carregando relatório dos últimos 30 dias…</p>
-            <div id="reportContent" hidden>
-                <div class="report-toolbar">
-                    <p id="reportPeriod"></p>
-                    <div class="report-actions">
-                        <button class="report-button report-secondary" id="reportToggleTables" type="button" hidden>Recolher tabelas</button>
-                        <button class="report-button report-secondary" id="reportExport" type="button">Exportar CSV (Excel)</button>
-                        <button class="report-button report-secondary" id="reportPrint" type="button">Imprimir / Salvar PDF</button>
+
+            <form id="reportFilters" class="report-filters" aria-label="Filtros do relatório">
+                <div class="report-presets" role="group" aria-label="Períodos rápidos">
+                    <button type="button" class="report-preset" data-preset="7" aria-pressed="false">7 dias</button>
+                    <button type="button" class="report-preset" data-preset="30" aria-pressed="true">30 dias</button>
+                    <button type="button" class="report-preset" data-preset="90" aria-pressed="false">90 dias</button>
+                    <button type="button" class="report-preset" data-preset="180" aria-pressed="false" title="Últimos 180 dias, incluindo hoje">Semestre</button>
+                    <button type="button" class="report-preset" data-preset="custom" aria-pressed="false">Personalizado</button>
+                </div>
+
+                <div class="report-filter-fields">
+                    <label for="reportStart">
+                        Início do período
+                        <input type="date" id="reportStart" name="inicio" required>
+                    </label>
+                    <label for="reportEnd">
+                        Até (inclusive)
+                        <input type="date" id="reportEnd" name="fim" required>
+                    </label>
+                    <label for="reportStatus">
+                        Situação atual dos pedidos
+                        <select id="reportStatus" name="status" aria-describedby="reportFilterScope">
+                            <option value="">Todas as situações</option>
+                            <option>Pendente</option>
+                            <option>Aprovado</option>
+                            <option>Em separação</option>
+                            <option>Pronto para retirada</option>
+                            <option>Retirado</option>
+                            <option>Devolvido</option>
+                            <option>Negado</option>
+                            <option>Cancelado</option>
+                            <option>Expirado</option>
+                        </select>
+                    </label>
+                    <div class="report-filter-actions">
+                        <button class="report-button" id="reportApply" type="submit">Aplicar</button>
+                        <div class="report-export-menu" id="reportExportMenu">
+                            <button
+                                class="report-button report-secondary"
+                                id="reportExportTrigger"
+                                type="button"
+                                aria-haspopup="menu"
+                                aria-expanded="false"
+                                aria-controls="reportExportList"
+                                disabled
+                            >Exportar</button>
+                            <div class="report-export-list" id="reportExportList" role="menu" hidden>
+                                <button type="button" role="menuitem" tabindex="-1" class="report-export-item" data-export-format="xlsx">Excel (.xlsx)</button>
+                                <button type="button" role="menuitem" tabindex="-1" class="report-export-item" data-export-format="pdf">PDF executivo completo</button>
+                                <button type="button" role="menuitem" tabindex="-1" class="report-export-item" data-export-format="pdf" data-export-mode="resumo">PDF executivo resumido</button>
+                                <button type="button" role="menuitem" tabindex="-1" class="report-export-item" data-export-format="csv">CSV</button>
+                            </div>
+                        </div>
                     </div>
                 </div>
-                <nav class="report-jump-links" aria-label="Seções do relatório">
-                    <a href="#reportUsageHeading">Uso do acervo</a>
-                    <a href="#reportOrdersHeading">Estatísticas dos pedidos</a>
-                </nav>
-                <section class="report-section" aria-labelledby="reportUsageHeading">
-                    <h2 id="reportUsageHeading" tabindex="-1">Estatísticas de uso do acervo</h2>
-                    <p class="report-note">Empréstimos contam pela data da retirada efetiva, inclusive quando o pedido foi solicitado antes do período. Reservas, cancelamentos e pedidos negados não contam como empréstimos.</p>
-                    <dl class="report-metrics report-usage-metrics" id="reportUsageMetrics"></dl>
+
+                <p id="reportFilterScope" class="report-note report-filter-scope">A situação filtra a procura e os detalhes dos pedidos. O uso do acervo considera todas as retiradas no período.</p>
+            </form>
+
+            <div class="report-status-bar">
+                <p id="reportMessage" class="report-message" role="status" aria-live="polite">Carregando relatório dos últimos 30 dias…</p>
+                <div id="reportActiveFilter" class="report-active-filter" hidden>
+                    <span id="reportActiveFilterLabel"></span>
+                    <button type="button" id="reportClearStatusFilter" class="report-clear-chip">Limpar filtro</button>
+                </div>
+            </div>
+            <p id="reportExportMessage" class="report-message" role="status" hidden></p>
+
+            <div id="reportContent" hidden>
+                <p id="reportPeriod" class="report-period-line"></p>
+
+                <section class="report-hero" aria-label="Indicadores principais">
+                    <dl class="report-hero-grid" id="reportHeroMetrics"></dl>
                 </section>
-                <div class="report-sections">
-                    <section class="report-section"><h2>Itens com estoque 100% emprestado no período</h2>
-                        <p class="report-note">Itens que chegaram a ter todas as unidades em condições de uso retiradas ao mesmo tempo, sem unidades disponíveis ou apenas reservadas. Considera as mudanças registradas para esse estado dentro do período. Datas e horários seguem o horário de Brasília.</p>
+
+                <div class="report-tabs" role="tablist" aria-label="Visões do relatório">
+                    <button type="button" role="tab" id="tab-visao-geral" aria-controls="panel-visao-geral" aria-selected="true" tabindex="0" data-tab="visao-geral">Visão geral</button>
+                    <button type="button" role="tab" id="tab-uso-acervo" aria-controls="panel-uso-acervo" aria-selected="false" tabindex="-1" data-tab="uso-acervo">Uso do acervo</button>
+                    <button type="button" role="tab" id="tab-pedidos" aria-controls="panel-pedidos" aria-selected="false" tabindex="-1" data-tab="pedidos">Pedidos e devoluções</button>
+                    <button type="button" role="tab" id="tab-usuarios" aria-controls="panel-usuarios" aria-selected="false" tabindex="-1" data-tab="usuarios">Usuários</button>
+                </div>
+
+                <!-- ABA 1: VISÃO GERAL -->
+                <section id="panel-visao-geral" class="report-panel" role="tabpanel" aria-labelledby="tab-visao-geral" tabindex="0">
+                    <article class="report-card">
+                        <h2>Procura e uso por item</h2>
+                        <p class="report-note">Procura soma as unidades pedidas pela data da solicitação e pela situação selecionada. Uso soma as unidades retiradas no período, inclusive de pedidos anteriores. O gráfico destaca até seis itens com maior volume entre as duas medidas.</p>
+                        <div id="chartItemComparison" class="chart-host"></div>
+                        <div class="report-detail-links">
+                            <a href="#pedidos" data-tab-link="pedidos" data-focus="reportDemandHeading">Ver ranking de pedidos</a>
+                            <a href="#uso-acervo" data-tab-link="uso-acervo" data-focus="reportRankingHeading">Ver ranking de uso</a>
+                        </div>
+                        <details class="report-data-details">
+                            <summary>Comparar todos os itens</summary>
+                            <p class="report-note">Inclui o acervo atual e itens arquivados com movimento no período. Zero indica ausência de registro no recorte exibido. As ocorrências de 100% dependem da cobertura do histórico.</p>
+                            <p id="reportComparisonTracking" class="report-note"></p>
+                            <div class="report-table-tools">
+                                <label class="report-search-label" for="searchComparison">
+                                    <span class="chip-sr-only">Buscar item na comparação de procura e uso</span>
+                                    <input type="search" id="searchComparison" class="report-search-input" placeholder="Buscar item na comparação…">
+                                </label>
+                                <span id="countComparison" class="report-table-count" aria-live="polite"></span>
+                            </div>
+                            <div id="pagerComparison"></div>
+                            <div class="report-table-wrap" tabindex="0" role="region" aria-label="Procura e uso por item">
+                                <table>
+                                    <thead>
+                                        <tr>
+                                            <th scope="col">Item</th>
+                                            <th scope="col">Acervo</th>
+                                            <th scope="col">Pedidos do item</th>
+                                            <th scope="col">Unidades pedidas</th>
+                                            <th scope="col">Unidades retiradas</th>
+                                            <th scope="col">Ocorrências de 100%</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody id="reportComparisonItems"></tbody>
+                                </table>
+                            </div>
+                        </details>
+                    </article>
+
+                    <article class="report-card">
+                        <div class="report-card-head">
+                            <div>
+                                <h2>Evolução no período</h2>
+                                <p id="reportSeriesSubtitle" class="report-note">Pedidos solicitados (barras), retiradas (linha contínua) e devoluções (linha tracejada).</p>
+                            </div>
+                        </div>
+                        <div id="chartTimeSeries" class="chart-host"></div>
+                        <details class="report-data-details" id="seriesTableDetails">
+                            <summary>Ver tabela da série temporal</summary>
+                            <div id="pagerSeries"></div>
+                            <div class="report-table-wrap" tabindex="0" role="region" aria-label="Dados da série temporal">
+                                <table>
+                                    <thead>
+                                        <tr>
+                                            <th scope="col">Período</th>
+                                            <th scope="col">Pedidos solicitados</th>
+                                            <th scope="col">Retiradas</th>
+                                            <th scope="col">Devoluções</th>
+                                            <th scope="col">Unidades retiradas</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody id="reportTimeSeriesBody"></tbody>
+                                </table>
+                            </div>
+                        </details>
+                    </article>
+
+                    <div class="report-grid-2">
+                        <article class="report-card">
+                            <h2 id="reportStatusHeading" tabindex="-1">Distribuição por situação</h2>
+                            <p class="report-note">Selecione uma situação para aplicar o filtro aos pedidos do período exibido.</p>
+                            <div id="chartStatuses" class="chart-host"></div>
+                            <details class="report-data-details">
+                                <summary>Ver tabela por situação</summary>
+                                <div class="report-table-wrap" tabindex="0" role="region" aria-label="Pedidos por situação">
+                                    <table>
+                                        <thead>
+                                            <tr>
+                                                <th scope="col">Situação atual</th>
+                                                <th scope="col">Pedidos</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody id="reportStatuses"></tbody>
+                                    </table>
+                                </div>
+                            </details>
+                        </article>
+
+                        <article class="report-card">
+                            <h2>Indicadores operacionais</h2>
+                            <p class="report-note">Tempos médios, taxa de conclusão, perdas e renovações no período.</p>
+                            <dl class="report-mini-metrics" id="reportOperationalMetrics"></dl>
+                        </article>
+                    </div>
+
+                    <div class="report-grid-2">
+                        <article class="report-card">
+                            <h2>Demanda por categoria</h2>
+                            <p class="report-note">Unidades pedidas e retiradas por categoria. Itens com várias categorias entram em cada uma delas.</p>
+                            <div id="chartCategories" class="chart-host"></div>
+                            <details class="report-data-details">
+                                <summary>Ver tabela por categoria</summary>
+                                <div id="pagerCategories"></div>
+                                <div class="report-table-wrap" tabindex="0" role="region" aria-label="Procura e uso por categoria">
+                                    <table>
+                                        <thead>
+                                            <tr>
+                                                <th scope="col">Categoria</th>
+                                                <th scope="col">Unidades pedidas</th>
+                                                <th scope="col">Unidades retiradas</th>
+                                                <th scope="col">Empréstimos</th>
+                                                <th scope="col">Itens distintos</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody id="reportCategories"></tbody>
+                                    </table>
+                                </div>
+                            </details>
+                        </article>
+
+                        <article class="report-card">
+                            <h2>Comparativo com o período anterior</h2>
+                            <p id="reportPreviousPeriod" class="report-note"></p>
+                            <div class="report-table-wrap" tabindex="0" role="region" aria-label="Comparativo entre períodos">
+                                <table>
+                                    <thead>
+                                        <tr>
+                                            <th scope="col">Indicador</th>
+                                            <th scope="col">Atual</th>
+                                            <th scope="col">Anterior</th>
+                                            <th scope="col">Variação</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody id="reportComparisonBody"></tbody>
+                                </table>
+                            </div>
+                        </article>
+                    </div>
+                </section>
+
+                <!-- ABA 2: USO DO ACERVO -->
+                <section id="panel-uso-acervo" class="report-panel" role="tabpanel" aria-labelledby="tab-uso-acervo" tabindex="0" hidden>
+                    <article class="report-card">
+                        <h2 id="reportUsageHeading" tabindex="-1">Resumo de uso do acervo</h2>
+                        <p class="report-note">Empréstimos contam pela data da retirada efetiva, inclusive quando o pedido foi solicitado antes do período. Os números abrangem todas as situações com retirada registrada.</p>
+                        <dl class="report-metrics report-usage-metrics" id="reportUsageMetrics"></dl>
+                    </article>
+
+                    <article class="report-card">
+                        <div class="report-card-head">
+                            <div>
+                                <h2 id="reportRankingHeading" tabindex="-1">Ranking de empréstimos por item</h2>
+                                <p class="report-note">Mais e menos emprestados incluem itens com pelo menos uma unidade retirada. Os itens com zero retiradas ficam na seção de itens sem empréstimos.</p>
+                            </div>
+                            <div class="report-segmented" role="group" aria-label="Ordenação do ranking de empréstimos">
+                                <button type="button" class="report-seg-btn" id="rankMostBtn" data-rank="most" aria-pressed="true">Mais emprestados</button>
+                                <button type="button" class="report-seg-btn" id="rankLeastBtn" data-rank="least" aria-pressed="false">Menos emprestados</button>
+                            </div>
+                        </div>
+                        <div id="chartRankingItems" class="chart-host"></div>
+                        <div class="report-table-tools">
+                            <label class="report-search-label" for="searchRanking">
+                                <span class="chip-sr-only">Buscar item no ranking</span>
+                                <input type="search" id="searchRanking" class="report-search-input" placeholder="Buscar item no ranking…">
+                            </label>
+                            <span id="countRanking" class="report-table-count" aria-live="polite"></span>
+                        </div>
+                        <div id="pagerRanking"></div>
+                        <div class="report-table-wrap" tabindex="0" role="region" aria-label="Ranking de itens emprestados">
+                            <table>
+                                <thead>
+                                    <tr>
+                                        <th scope="col">Item</th>
+                                        <th scope="col">Unidades emprestadas</th>
+                                        <th scope="col">Empréstimos</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="reportRankingItems"></tbody>
+                            </table>
+                        </div>
+                    </article>
+
+                    <article class="report-card">
+                        <h2>Itens com estoque 100% emprestado no período</h2>
+                        <p class="report-note">Itens que chegaram a ter todas as unidades em condições de uso retiradas ao mesmo tempo, sem unidades disponíveis ou apenas reservadas. Datas e horários seguem o horário de Brasília.</p>
                         <p id="reportTrackingCoverage" class="report-note report-coverage"></p>
-                        <div class="report-table-wrap" tabindex="0" role="region" aria-label="Itens com estoque 100% emprestado no período"><table><thead><tr><th scope="col">Item</th><th scope="col">Maior quantidade ao atingir 100%</th><th scope="col">Primeiro registro</th><th scope="col">Último registro</th><th scope="col">Ocorrências no período</th></tr></thead><tbody id="reportFullUsage"></tbody></table></div>
-                    </section>
-                    <section class="report-section"><h2>Itens sem empréstimos no período</h2><p class="report-note">Itens do acervo atual, excluindo os arquivados, sem retirada efetiva no período.</p><div class="report-table-wrap" tabindex="0" role="region" aria-label="Itens sem empréstimos no período"><table><thead><tr><th scope="col">Item</th><th scope="col">Unidades disponíveis agora</th></tr></thead><tbody id="reportUnusedItems"></tbody></table></div></section>
-                    <section class="report-section"><h2>Itens mais emprestados</h2><p class="report-note">Unidades efetivamente retiradas no período, incluindo itens que foram arquivados depois.</p><div class="report-table-wrap" tabindex="0" role="region" aria-label="Itens mais emprestados"><table><thead><tr><th scope="col">Item</th><th scope="col">Unidades emprestadas</th><th scope="col">Empréstimos</th></tr></thead><tbody id="reportBorrowedItems"></tbody></table></div></section>
-                    <section class="report-section"><h2>Itens menos emprestados</h2><p class="report-note">Itens com retirada no período, da menor para a maior quantidade de unidades emprestadas, incluindo os arquivados depois. Os que não tiveram retirada aparecem em “Itens sem empréstimos”.</p><div class="report-table-wrap" tabindex="0" role="region" aria-label="Itens menos emprestados"><table><thead><tr><th scope="col">Item</th><th scope="col">Unidades emprestadas</th><th scope="col">Empréstimos</th></tr></thead><tbody id="reportLeastBorrowedItems"></tbody></table></div></section>
-                </div>
-                <section class="report-section" aria-labelledby="reportOrdersHeading">
-                    <h2 id="reportOrdersHeading" tabindex="-1">Estatísticas dos pedidos</h2>
-                    <p class="report-note">Consideram a data da solicitação e a situação selecionada. As situações e quantidades recebidas refletem o estado atual desses pedidos, incluindo os do histórico.</p>
-                    <dl class="report-metrics" id="reportMetrics"></dl>
+                        <div class="report-table-tools">
+                            <label class="report-search-label" for="searchFullUsage">
+                                <span class="chip-sr-only">Buscar item com estoque 100% emprestado</span>
+                                <input type="search" id="searchFullUsage" class="report-search-input" placeholder="Buscar item em 100%…">
+                            </label>
+                            <span id="countFullUsage" class="report-table-count" aria-live="polite"></span>
+                        </div>
+                        <div id="pagerFullUsage"></div>
+                        <div class="report-table-wrap" tabindex="0" role="region" aria-label="Itens com estoque 100% emprestado no período">
+                            <table>
+                                <thead>
+                                    <tr>
+                                        <th scope="col">Item</th>
+                                        <th scope="col">Maior quantidade ao atingir 100%</th>
+                                        <th scope="col">Primeiro registro</th>
+                                        <th scope="col">Último registro</th>
+                                        <th scope="col">Ocorrências no período</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="reportFullUsage"></tbody>
+                            </table>
+                        </div>
+                    </article>
+
+                    <article class="report-card">
+                        <h2>Itens sem empréstimos no período</h2>
+                        <p class="report-note">Itens do acervo atual, excluindo os arquivados, sem retirada efetiva no período.</p>
+                        <div class="report-table-tools">
+                            <label class="report-search-label" for="searchUnused">
+                                <span class="chip-sr-only">Buscar item sem empréstimo</span>
+                                <input type="search" id="searchUnused" class="report-search-input" placeholder="Buscar item sem empréstimo…">
+                            </label>
+                            <span id="countUnused" class="report-table-count" aria-live="polite"></span>
+                        </div>
+                        <div id="pagerUnused"></div>
+                        <div class="report-table-wrap" tabindex="0" role="region" aria-label="Itens sem empréstimos no período">
+                            <table>
+                                <thead>
+                                    <tr>
+                                        <th scope="col">Item</th>
+                                        <th scope="col">Unidades disponíveis agora</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="reportUnusedItems"></tbody>
+                            </table>
+                        </div>
+                    </article>
                 </section>
-                <div class="report-sections">
-                    <section class="report-section"><h2>Pedidos por situação</h2><div class="report-table-wrap" tabindex="0" role="region" aria-label="Pedidos por situação"><table><thead><tr><th scope="col">Situação atual</th><th scope="col">Pedidos</th></tr></thead><tbody id="reportStatuses"></tbody></table></div></section>
-                    <section class="report-section"><h2>Itens mais solicitados</h2><p class="report-note">Todas as solicitações no filtro, inclusive as canceladas ou negadas.</p><div class="report-table-wrap" tabindex="0" role="region" aria-label="Itens mais solicitados"><table><thead><tr><th scope="col">Item</th><th scope="col">Unidades solicitadas</th><th scope="col">Pedidos</th><th scope="col">Recebidas</th><th scope="col">Danificadas</th></tr></thead><tbody id="reportItems"></tbody></table></div></section>
-                    <section class="report-section"><h2>Usuários mais ativos</h2><p class="report-note">Ordenados pelo número de pedidos no filtro.</p><div class="report-table-wrap" tabindex="0" role="region" aria-label="Usuários mais ativos"><table><thead><tr><th scope="col">Usuário</th><th scope="col">E-mail</th><th scope="col">Pedidos</th></tr></thead><tbody id="reportUsers"></tbody></table></div></section>
-                    <section class="report-section"><h2>Pedidos no período</h2><div class="report-table-wrap" tabindex="0" role="region" aria-label="Pedidos no período"><table><thead><tr><th scope="col">Pedido</th><th scope="col">Solicitado em</th><th scope="col">Usuário</th><th scope="col">Situação atual</th><th scope="col">Unidades</th><th scope="col">Retirado em</th><th scope="col">Devolvido em</th></tr></thead><tbody id="reportOrders"></tbody></table></div></section>
-                </div>
+
+                <!-- ABA 3: PEDIDOS E DEVOLUÇÕES -->
+                <section id="panel-pedidos" class="report-panel" role="tabpanel" aria-labelledby="tab-pedidos" tabindex="0" hidden>
+                    <article class="report-card">
+                        <h2 id="reportOrdersHeading" tabindex="-1">Estatísticas dos pedidos</h2>
+                        <p class="report-note">Consideram a data da solicitação e a situação selecionada. As situações e quantidades recebidas refletem o estado atual desses pedidos, incluindo os do histórico.</p>
+                        <dl class="report-metrics" id="reportMetrics"></dl>
+                    </article>
+
+                    <article class="report-card">
+                        <h2>Pontualidade e renovações</h2>
+                        <p class="report-note">Prazo efetivo considera a duração do empréstimo e eventuais renovações aprovadas.</p>
+                        <dl class="report-mini-metrics" id="reportPunctualityMetrics"></dl>
+                    </article>
+
+                    <article class="report-card">
+                        <h2>Pedidos no período</h2>
+                        <div class="report-table-tools">
+                            <label class="report-search-label" for="searchOrders">
+                                <span class="chip-sr-only">Buscar pedido por número, usuário ou situação</span>
+                                <input type="search" id="searchOrders" class="report-search-input" placeholder="Buscar por #pedido, usuário ou situação…">
+                            </label>
+                            <span id="countOrders" class="report-table-count" aria-live="polite"></span>
+                        </div>
+                        <div id="pagerOrders"></div>
+                        <div class="report-table-wrap" tabindex="0" role="region" aria-label="Pedidos no período">
+                            <table>
+                                <thead>
+                                    <tr>
+                                        <th scope="col">Pedido</th>
+                                        <th scope="col">Solicitado em</th>
+                                        <th scope="col">Usuário</th>
+                                        <th scope="col">Situação atual</th>
+                                        <th scope="col">Unidades</th>
+                                        <th scope="col">Retirado em</th>
+                                        <th scope="col">Devolvido em</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="reportOrders"></tbody>
+                            </table>
+                        </div>
+                    </article>
+
+                    <article class="report-card">
+                        <h2 id="reportDemandHeading" tabindex="-1">Ranking de solicitações por item</h2>
+                        <p id="reportDemandScope" class="report-note">A ordenação usa o total de unidades pedidas no filtro. Mais e menos pedidos incluem itens com pelo menos uma unidade pedida. Sem pedidos lista o acervo atual com zero solicitações no filtro.</p>
+                        <div class="report-segmented" role="group" aria-label="Ordenação do ranking de solicitações">
+                            <button type="button" class="report-seg-btn" data-demand="most" aria-pressed="true">Mais pedidos</button>
+                            <button type="button" class="report-seg-btn" data-demand="least" aria-pressed="false">Menos pedidos</button>
+                            <button type="button" class="report-seg-btn" data-demand="none" aria-pressed="false">Sem pedidos</button>
+                        </div>
+                        <div id="chartDemandItems" class="chart-host"></div>
+                        <div class="report-table-tools">
+                            <label class="report-search-label" for="searchItems">
+                                <span class="chip-sr-only">Buscar item solicitado</span>
+                                <input type="search" id="searchItems" class="report-search-input" placeholder="Buscar item solicitado…">
+                            </label>
+                            <span id="countItems" class="report-table-count" aria-live="polite"></span>
+                        </div>
+                        <div id="pagerItems"></div>
+                        <div class="report-table-wrap" tabindex="0" role="region" aria-label="Ranking de solicitações por item">
+                            <table>
+                                <thead>
+                                    <tr>
+                                        <th scope="col">Item</th>
+                                        <th scope="col">Unidades solicitadas</th>
+                                        <th scope="col">Pedidos</th>
+                                        <th scope="col">Recebidas</th>
+                                        <th scope="col">Danificadas</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="reportItems"></tbody>
+                            </table>
+                        </div>
+                    </article>
+                </section>
+
+                <!-- ABA 4: USUÁRIOS -->
+                <section id="panel-usuarios" class="report-panel" role="tabpanel" aria-labelledby="tab-usuarios" tabindex="0" hidden>
+                    <article class="report-card">
+                        <h2>Top usuários por pedidos</h2>
+                        <p class="report-note">Usuários com maior número de pedidos no filtro aplicado.</p>
+                        <div id="chartTopUsers" class="chart-host"></div>
+                    </article>
+
+                    <article class="report-card">
+                        <h2>Usuários mais ativos</h2>
+                        <p class="report-note">Ordenados pelo número de pedidos no filtro.</p>
+                        <div class="report-table-tools">
+                            <label class="report-search-label" for="searchUsers">
+                                <span class="chip-sr-only">Buscar usuário por nome ou e-mail</span>
+                                <input type="search" id="searchUsers" class="report-search-input" placeholder="Buscar por nome ou e-mail…">
+                            </label>
+                            <span id="countUsers" class="report-table-count" aria-live="polite"></span>
+                        </div>
+                        <div id="pagerUsers"></div>
+                        <div class="report-table-wrap" tabindex="0" role="region" aria-label="Usuários mais ativos">
+                            <table>
+                                <thead>
+                                    <tr>
+                                        <th scope="col">Usuário</th>
+                                        <th scope="col">E-mail</th>
+                                        <th scope="col">Pedidos</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="reportUsers"></tbody>
+                            </table>
+                        </div>
+                    </article>
+                </section>
             </div>
         </main>
     </div>

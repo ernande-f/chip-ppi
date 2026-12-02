@@ -1,12 +1,15 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
-import { readFile, readdir } from 'node:fs/promises';
+import { readFile, readdir, writeFile } from 'node:fs/promises';
 import { once } from 'node:events';
+import { join } from 'node:path';
 import express from 'express';
+import ExcelJS from 'exceljs';
 import postgres from 'postgres';
 import { chromium } from 'playwright';
 
 const adminUrl = process.env.TEST_DATABASE_URL;
+const artifacts = process.env.TEST_REPORT_ARTIFACT_DIR;
 if (!adminUrl || !['localhost', '127.0.0.1'].includes(new URL(adminUrl).hostname)) {
     throw new Error('Defina TEST_DATABASE_URL para um PostgreSQL local de testes com permissão de criar bancos.');
 }
@@ -52,11 +55,21 @@ try {
         return row;
     }
     await order(student, '2026-09-30', 'Devolvido', 2, 2, 0, '2026-10-01', '2026-10-02');
-    await order(student, '2026-10-01', 'Devolvido', 4, 4, 1, '2026-10-02', '2026-10-09');
+    const renewed = await order(student, '2026-10-01', 'Devolvido', 4, 4, 1, '2026-10-02', '2026-10-09');
     await order(student, '2026-10-15', 'Retirado', 3, 1, 1, '2026-10-16');
-    await order(other, '2026-10-31', 'Devolvido', 2, 2, 0, '2026-10-31', '2026-11-02');
-    await order(student, '2026-10-20', 'Cancelado', 2);
+    const late = await order(other, '2026-10-31', 'Devolvido', 2, 2, 0, '2026-10-31', '2026-11-02');
+    const cancelled = await order(student, '2026-10-20', 'Cancelado', 2);
     await order(other, '2026-11-01', 'Pendente', 10);
+    await db`UPDATE pedido SET duracao_dias = 5, data_aprovacao = data_pedido WHERE id_pedido = ${renewed.id_pedido}`;
+    await db`UPDATE pedido SET duracao_dias = 1, data_aprovacao = data_pedido WHERE id_pedido = ${late.id_pedido}`;
+    for (const [orderId, date, requestedAt, status] of [
+        [renewed.id_pedido, '2026-10-09', '2026-10-05', 'Aprovada'],
+        [late.id_pedido, '2026-11-05', '2026-10-31', 'Negada']
+    ]) {
+        const [renewal] = await db`INSERT INTO renovacao (data_estendida, data_solicitacao, status)
+            VALUES (${date}, ${requestedAt}, ${status}) RETURNING id_renovacao`;
+        await db`INSERT INTO renovacao_pedido (id_renovacao, id_pedido) VALUES (${renewal.id_renovacao}, ${orderId})`;
+    }
     const filters = { inicio: '2026-10-01', fim: '2026-10-31' };
     const report = await getReport(filters);
     assert.deepEqual(report.resumo, { total_pedidos: 4, pedidos_concluidos: 2, usuarios_ativos: 2, tempo_medio_emprestimo_dias: 4.5 });
@@ -64,6 +77,36 @@ try {
     assert.equal(report.status.reduce((n, row) => n + row.total, 0), report.pedidos.length);
     assert.equal(report.itens[0].quantidade, 11);
     assert.equal(report.usuarios[0].pedidos, 3);
+    assert.deepEqual(report.comparativo.periodo_anterior, { inicio: '2026-08-31', fim: '2026-09-30', dias: 31 });
+    assert.deepEqual(report.comparativo.pedidos, { atual: 4, anterior: 1, delta_percentual: 300 });
+    assert.equal(report.comparativo.emprestimos.delta_percentual, null);
+    assert.equal(report.comparativo.taxa_danos_percentual.delta_pontos, 28.57);
+    assert.equal(report.serie_temporal.granularidade, 'dia');
+    assert.equal(report.serie_temporal.pontos.length, 31);
+    assert.deepEqual(report.serie_temporal.pontos[0], {
+        inicio: '2026-10-01', fim: '2026-10-01', label: '01/10', pedidos_solicitados: 1, retiradas: 1, devolucoes: 0, unidades_retiradas: 2
+    });
+    assert.equal(report.serie_temporal.pontos[2].pedidos_solicitados, 0);
+    assert.equal(report.serie_temporal.pontos[2].retiradas, 0);
+    const weekly = (await getReport({ inicio: '2026-09-01', fim: '2026-10-31' })).serie_temporal;
+    assert.equal(weekly.granularidade, 'semana');
+    assert.equal(weekly.pontos.length, 9);
+    assert.deepEqual(weekly.pontos.map(({ inicio, fim }) => [inicio, fim]), [
+        ['2026-09-01', '2026-09-07'], ['2026-09-08', '2026-09-14'], ['2026-09-15', '2026-09-21'],
+        ['2026-09-22', '2026-09-28'], ['2026-09-29', '2026-10-05'], ['2026-10-06', '2026-10-12'],
+        ['2026-10-13', '2026-10-19'], ['2026-10-20', '2026-10-26'], ['2026-10-27', '2026-10-31']
+    ]);
+    assert.equal(weekly.pontos[4].retiradas, 2);
+    const [active] = await db`SELECT current_date > '2026-10-31'::date AS overdue`;
+    assert.deepEqual(report.pontualidade, {
+        no_prazo: 1, com_atraso: 1, total_avaliados: 2, taxa_pontualidade_percentual: 50,
+        atraso_medio_dias: 1, em_atraso_agora: Number(active.overdue),
+        renovacoes_solicitadas: 2, renovacoes_aprovadas: 1, renovacoes_negadas: 1, renovacoes_pendentes: 0
+    });
+    assert.deepEqual(report.operacao, {
+        taxa_uso_acervo_percentual: 100, tempo_medio_aprovacao_dias: 0, tempo_medio_retirada_dias: 0.5,
+        taxa_conclusao_percentual: 50, taxa_perda_percentual: 25, pedidos_perdidos: 1
+    });
     assert.equal((await getReport({ inicio: filters.inicio, fim: filters.inicio })).resumo.total_pedidos, 1);
     assert.equal((await getReport({ ...filters, status: 'Devolvido' })).resumo.total_pedidos, 2);
     const empty = await getReport({ inicio: '2030-01-01', fim: '2030-01-01' });
@@ -176,6 +219,29 @@ try {
     await db`UPDATE produto SET nome = ${archivedBorrowed.nome} WHERE id_produto = ${archivedBorrowed.id_produto}`;
     await db`UPDATE contem_lista SET qnt_solicitada = 4, qnt_devolvida = 4 WHERE id_produto = ${archivedBorrowed.id_produto}`;
 
+    await db`INSERT INTO contem_lista (id_pedido, id_produto, qnt_solicitada) VALUES (${cancelled.id_pedido}, ${cancelledOnly.id_produto}, 2)`;
+    const categories = await db`INSERT INTO categoria (nome_categoria) VALUES ('Instrumentos Ω'), ('Bancada') RETURNING id_categoria`;
+    await db`INSERT INTO categorizar (id_produto, id_categoria) VALUES
+        (${product.id_produto}, ${categories[0].id_categoria}), (${product.id_produto}, ${categories[1].id_categoria}),
+        (${cancelledOnly.id_produto}, ${categories[1].id_categoria})`;
+    const dashboard = await getReport(filters);
+    assert.deepEqual(dashboard.itens.map(row => row.quantidade), [11, 2]);
+    assert.deepEqual(dashboard.procura.menos_solicitados.map(row => row.quantidade), [2, 11]);
+    assert.ok(entry(dashboard.procura.sem_solicitacao, neverRequested));
+    assert.ok(entry(dashboard.procura.sem_solicitacao, pickedInPeriod));
+    assert.equal(entry(dashboard.procura.sem_solicitacao, archived), undefined);
+    assert.equal(entry(dashboard.procura.sem_solicitacao, cancelledOnly), undefined);
+    assert.deepEqual([entry(dashboard.comparacao_itens, pickedInPeriod).unidades_solicitadas,
+        entry(dashboard.comparacao_itens, pickedInPeriod).unidades_emprestadas], [0, 5]);
+    assert.deepEqual([entry(dashboard.comparacao_itens, cancelledOnly).unidades_solicitadas,
+        entry(dashboard.comparacao_itens, cancelledOnly).unidades_emprestadas], [2, 0]);
+    assert.deepEqual(dashboard.categorias.map(row => [
+        row.nome, row.unidades_emprestadas, row.emprestimos, row.unidades_solicitadas, row.itens_distintos
+    ]), [['Bancada', 11, 4, 13, 2], ['Instrumentos Ω', 11, 4, 11, 1], ['Sem categoria', 9, 2, 0, 2]]);
+    const pendingDashboard = await getReport({ ...filters, status: 'Pendente' });
+    assert.deepEqual(pendingDashboard.comparacao_itens.map(row => row.unidades_solicitadas), dashboard.comparacao_itens.map(() => 0));
+    assert.equal(pendingDashboard.serie_temporal.pontos.reduce((sum, row) => sum + row.retiradas, 0), 6);
+
     const app = express();
     app.use('/api/gestao/relatorios', router);
     app.get('/api/session', (_req, res) => res.json({ user: { email: tech.email }, profile: tech }));
@@ -184,18 +250,29 @@ try {
     await once(server, 'listening');
     const base = `http://127.0.0.1:${server.address().port}`;
     const auth = profile => ({ Authorization: `Bearer ${createSessionToken({ id: profile.auth_user_id, email: profile.email, auth_provider: 'google', session_version: profile.session_version })}` });
-    for (const path of ['', '/exportar.csv']) {
-        const target = `${base}/api/gestao/relatorios${path}?${new URLSearchParams(filters)}`;
+    const endpoint = `${base}/api/gestao/relatorios`;
+    for (const path of ['', '/exportar.csv', '/exportar.xlsx', '/exportar.pdf']) {
+        const target = `${endpoint}${path}?${new URLSearchParams(filters)}`;
         assert.equal((await fetch(target)).status, 401);
         assert.equal((await fetch(target, { headers: auth(student) })).status, 403);
         assert.equal((await fetch(target, { headers: auth(tech) })).status, 200);
         assert.equal((await fetch(target, { headers: auth(manager) })).status, 200);
+        const invalid = await fetch(`${endpoint}${path}?inicio=2026-02-30`, { headers: auth(tech) });
+        assert.equal(invalid.status, 400);
+        assert.match(invalid.headers.get('content-type'), /^application\/json/);
+        assert.equal(invalid.headers.get('content-disposition'), null);
     }
-    const invalid = await fetch(`${base}/api/gestao/relatorios?inicio=2026-02-30`, { headers: auth(tech) });
-    assert.equal(invalid.status, 400);
-    const exported = await fetch(`${base}/api/gestao/relatorios/exportar.csv?${new URLSearchParams(filters)}`, { headers: auth(tech) });
-    assert.match(exported.headers.get('content-type'), /^text\/csv/);
-    const csv = Buffer.from(await exported.arrayBuffer());
+
+    async function exported(format, params, type) {
+        const response = await fetch(`${endpoint}/exportar.${format}?${new URLSearchParams(params)}`, { headers: auth(tech) });
+        assert.equal(response.status, 200);
+        assert.ok(response.headers.get('content-type').startsWith(type));
+        assert.equal(response.headers.get('content-disposition'), `attachment; filename="CHIP-relatorio-${params.inicio}-${params.fim}.${format}"`);
+        assert.equal(response.headers.get('cache-control'), 'no-store');
+        return Buffer.from(await response.arrayBuffer());
+    }
+
+    const csv = await exported('csv', filters, 'text/csv');
     assert.equal(csv.subarray(0, 3).toString('hex'), 'efbbbf');
     assert.match(csv.toString(), /"'=2\+2"/);
     assert.match(csv.toString(), /"'@100% na observação inicial"/);
@@ -208,109 +285,266 @@ try {
     assert.match(leastCsv, /"'\+SUM\(1;1\)";"11";"4"/);
     assert.doesNotMatch(leastCsv, /Nunca solicitado|Somente reservado/);
 
+    const xlsxType = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+    const workbook = new ExcelJS.Workbook();
+    const xlsx = await exported('xlsx', filters, xlsxType);
+    await workbook.xlsx.load(xlsx);
+    assert.deepEqual(workbook.worksheets.map(sheet => sheet.name), ['Resumo Executivo', 'Uso do Acervo', 'Pedidos', 'Itens e Usuários']);
+    const orders = workbook.getWorksheet('Pedidos');
+    assert.equal(orders.getCell('A1').value, 'Pedido');
+    assert.equal(orders.getCell('A1').fill.fgColor.argb, 'FF54320F');
+    assert.equal(orders.getCell('A2').numFmt, '"#"0');
+    assert.equal(typeof orders.getCell('A2').value, 'number');
+    assert.equal(orders.getCell('B2').value.toISOString(), '2026-10-31T00:00:00.000Z');
+    assert.equal(orders.getCell('D3').value, "'=2+2");
+    assert.equal(orders.getCell('D3').type, ExcelJS.ValueType.String);
+    assert.equal(orders.getCell('F3').value, 4);
+    assert.equal(orders.views[0].state, 'frozen');
+    assert.equal(orders.views[0].ySplit, 1);
+    assert.equal(orders.autoFilter, 'A1:H5');
+    const inventory = workbook.getWorksheet('Uso do Acervo');
+    const requestItems = workbook.getWorksheet('Itens e Usuários');
+    function afterTitle(sheet, title) {
+        let index;
+        sheet.eachRow(row => { if (row.getCell(1).value === title) index = row.number; });
+        assert.ok(index, title);
+        return index + 2;
+    }
+    const comparisonRow = afterTitle(inventory, 'Procura e uso por item') + 1;
+    assert.deepEqual(inventory.getRow(comparisonRow + 1).values.slice(1, 4), [pickedInPeriod.nome, 0, 5]);
+    assert.deepEqual(requestItems.getRow(afterTitle(requestItems, 'Itens menos solicitados (com pelo menos uma unidade pedida)')).values.slice(1, 4),
+        [cancelledOnly.nome, 2, 1]);
+    const zeroRequests = afterTitle(requestItems, 'Itens do acervo atual sem pedidos no filtro');
+    assert.equal(requestItems.getRow(zeroRequests).getCell(2).value, 0);
+    assert.equal(workbook.getWorksheet('Resumo Executivo').getCell('B8').value, tech.nome);
+    const noRequestsFilters = { ...filters, status: 'Pendente' };
+    const filteredBook = new ExcelJS.Workbook();
+    await filteredBook.xlsx.load(await exported('xlsx', noRequestsFilters, xlsxType));
+    assert.equal(filteredBook.getWorksheet('Pedidos').rowCount, 1);
+    assert.equal(filteredBook.getWorksheet('Resumo Executivo').getCell('B5').value, 'Pendente');
+
+    const invalidMode = await fetch(`${endpoint}/exportar.pdf?modo=curto`, { headers: auth(tech) });
+    assert.equal(invalidMode.status, 400);
+    assert.match(invalidMode.headers.get('content-type'), /^application\/json/);
+    const pdf = await exported('pdf', filters, 'application/pdf');
+    const summary = await exported('pdf', { ...filters, modo: 'resumo' }, 'application/pdf');
+    const emptyPdf = await exported('pdf', { inicio: '2030-01-01', fim: '2030-01-01', modo: 'resumo' }, 'application/pdf');
+    const pages = contents => {
+        const raw = contents.toString('latin1');
+        assert.ok(raw.startsWith('%PDF-'));
+        assert.ok(raw.trimEnd().endsWith('%%EOF'));
+        return [...raw.matchAll(/\/Type \/Page\b/g)].length;
+    };
+    assert.ok(pages(summary) >= 1 && pages(summary) <= 2);
+    assert.ok(pages(emptyPdf) >= 1 && pages(emptyPdf) <= 2);
+    assert.ok(pages(pdf) > pages(summary));
+    const { reportToPdfBuffer } = await import('../backend/services/reportPdf.js');
+    const largePdf = await reportToPdfBuffer({ ...dashboard, pedidos: Array.from({ length: 140 }, (_, index) => ({
+        ...dashboard.pedidos[index % dashboard.pedidos.length], id_pedido: index + 1,
+        usuario_nome: 'Usuária Ω com nome extenso e caracteres acentuados'
+    })) }, { emittedBy: tech.nome, emittedAt: '2026-12-02T15:00:00Z' });
+    assert.ok(pages(largePdf) > pages(pdf));
+    if (artifacts) {
+        await Promise.all([
+            writeFile(join(artifacts, 'exec-summary.pdf'), summary),
+            writeFile(join(artifacts, 'exec-full.pdf'), pdf),
+            writeFile(join(artifacts, 'exec-large.pdf'), largePdf),
+            writeFile(join(artifacts, 'exec-empty.pdf'), emptyPdf),
+            writeFile(join(artifacts, 'exec.xlsx'), xlsx)
+        ]);
+    }
+
     browser = await chromium.launch({ headless: true });
-    const page = await browser.newPage({ extraHTTPHeaders: auth(tech) });
+    const page = await browser.newPage({ extraHTTPHeaders: auth(tech), acceptDownloads: true, locale: 'pt-BR' });
+    page.setDefaultTimeout(5000);
+    await page.clock.setFixedTime(new Date(`${defaultPeriod.fim}T15:00:00Z`));
     const errors = [];
     page.on('pageerror', error => errors.push(error.message));
+    const output = page.locator('#reportMessage');
+
+    async function applyDates(start, end) {
+        await page.locator('#reportStart').fill(start);
+        await page.locator('#reportEnd').fill(end);
+        const response = page.waitForResponse(result => result.url().startsWith(endpoint + '?') && result.ok());
+        await page.locator('#reportApply').click();
+        await response;
+        await page.locator('#reportContent[aria-busy="false"]').waitFor({ state: 'visible' });
+    }
+    async function noOverflow(width) {
+        assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, `Relatórios transbordam em ${width}`);
+    }
+    const selectTab = name => page.getByRole('tab', { name, exact: true }).click();
+    const table = id => page.locator(`#${id}`);
     for (const width of [320, 390, 1280]) {
         await page.setViewportSize({ width, height: 800 });
         await page.goto(`${base}/pages/relatorios.html`);
         await page.locator('#reportContent').waitFor({ state: 'visible' });
-        await page.locator('#reportStart').fill(filters.inicio);
-        await page.locator('#reportEnd').fill(filters.fim);
-        await page.getByRole('button', { name: 'Gerar relatório' }).click();
-        await page.getByRole('status').filter({ hasText: '4 pedido(s) no relatório.' }).waitFor();
-        assert.equal(await page.locator('#reportOrders tr').count(), 4);
-        assert.match(await page.locator('#reportMetrics').innerText(), /28,57%/);
+        assert.equal(await page.locator('#reportStart').inputValue(), defaultPeriod.inicio);
+        assert.equal(await page.locator('[data-preset="30"]').getAttribute('aria-pressed'), 'true');
+        await applyDates(filters.inicio, filters.fim);
+        assert.equal(await output.textContent(), '4 pedidos no relatório.');
+        assert.equal(await page.locator('[data-preset="custom"]').getAttribute('aria-pressed'), 'true');
+        assert.ok(await page.locator('#chartTimeSeries svg[role="img"]').isVisible());
+        assert.match(await page.locator('#chartItemComparison').innerText(), /Pedidas/);
+        assert.match(await page.locator('#chartItemComparison').innerText(), /Retirado após a solicitação de setembro/);
+        assert.match(await page.locator('#reportHeroMetrics').innerText(), /28,57%/);
+        await noOverflow(width);
+        if (artifacts) await page.screenshot({ path: join(artifacts, `report-${width}.png`), fullPage: true });
+
+        await page.getByRole('link', { name: 'Ver ranking de uso' }).click();
+        assert.equal(await page.evaluate(() => document.activeElement.id), 'reportRankingHeading');
         assert.equal(await page.locator('#reportUsageMetrics > div').count(), 6);
-        assert.equal(await page.locator('#reportFullUsage tr').count(), 2);
-        assert.equal(await page.locator('#reportUnusedItems tr').count(), 7);
-        assert.equal(await page.locator('#reportBorrowedItems tr').count(), 3);
-        assert.deepEqual(await page.locator('#reportLeastBorrowedItems tr td:first-child').allTextContents(), usage.menos_emprestados.map(row => row.nome));
-        assert.deepEqual(await page.locator('#reportLeastBorrowedItems tr td:nth-child(2)').allTextContents(), ['4', '5', '11']);
-        assert.match(await page.locator('#reportFullUsage').innerText(), /100% na observação inicial/);
-        assert.match(await page.locator('#reportUnusedItems').innerText(), /Nunca solicitado/);
-        assert.match(await page.locator('#reportBorrowedItems').innerText(), /Retirado após a solicitação de setembro/);
-        assert.ok((await page.locator('#reportTrackingCoverage').innerText()).length > 20);
-        assert.ok((await page.locator('#reportFilterScope').innerText()).length > 20);
-        assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, `Relatórios transbordam em ${width}px`);
+        assert.equal(await table('reportFullUsage').locator('tr').count(), 2);
+        assert.equal(await table('reportUnusedItems').locator('tr').count(), 7);
+        assert.deepEqual(await table('reportRankingItems').locator('tr td:first-child').allTextContents(), usage.emprestados.map(row => row.nome));
+        await page.locator('#rankLeastBtn').click();
+        assert.deepEqual(await table('reportRankingItems').locator('tr td:nth-child(2)').allTextContents(), ['4', '5', '11']);
+        assert.match(await table('reportFullUsage').innerText(), /100% na observação inicial/);
+        assert.match(await table('reportUnusedItems').innerText(), /Nunca solicitado/);
+        assert.match(await page.locator('#reportTrackingCoverage').innerText(), /Histórico disponível desde/);
+        await noOverflow(width);
+
+        await selectTab('Pedidos e devoluções');
+        assert.equal(await table('reportOrders').locator('tr').count(), 4);
+        await page.getByRole('button', { name: 'Menos pedidos', exact: true }).click();
+        assert.deepEqual(await table('reportItems').locator('tr td:nth-child(2)').allTextContents(), ['2', '11']);
+        await page.getByRole('button', { name: 'Sem pedidos', exact: true }).click();
+        assert.match(await table('reportItems').innerText(), /Nunca solicitado/);
+        assert.equal(await page.locator('#chartDemandItems').isVisible(), false);
+        await noOverflow(width);
+
+        await selectTab('Usuários');
+        assert.equal(await table('reportUsers').locator('tr').count(), 2);
+        await noOverflow(width);
+    }
+
+    const firstTab = page.getByRole('tab', { name: 'Visão geral' });
+    const lastTab = page.getByRole('tab', { name: 'Usuários' });
+    await lastTab.focus();
+    await page.keyboard.press('ArrowRight');
+    assert.equal(await firstTab.evaluate(tab => tab === document.activeElement), true);
+    await page.keyboard.press('End');
+    assert.equal(await lastTab.getAttribute('aria-selected'), 'true');
+    assert.match(page.url(), /#usuarios$/);
+    await page.keyboard.press('Home');
+    assert.equal(await firstTab.getAttribute('aria-selected'), 'true');
+    await page.keyboard.press('ArrowRight');
+    await page.goBack();
+    await page.waitForFunction(() => document.querySelector('#tab-visao-geral').getAttribute('aria-selected') === 'true');
+    await page.goto(`${base}/pages/relatorios.html#usuarios`);
+    await page.locator('#reportContent').waitFor({ state: 'visible' });
+    assert.equal(await lastTab.getAttribute('aria-selected'), 'true');
+
+    for (const days of [7, 90, 180]) {
+        const rendered = page.waitForResponse(r => r.url().startsWith(endpoint + '?') && r.ok());
+        await page.locator(`[data-preset="${days}"]`).click();
+        const filtered = (await (await rendered).json()).relatorio;
+        assert.equal(filtered.periodo.fim, defaultPeriod.fim);
+        assert.equal((Date.parse(filtered.periodo.fim) - Date.parse(filtered.periodo.inicio)) / 86_400_000 + 1, days);
+        assert.equal(await page.locator(`[data-preset="${days}"]`).getAttribute('aria-pressed'), 'true');
+    }
+
+    await applyDates(filters.inicio, filters.fim);
+    await selectTab('Visão geral');
+    const chip = page.locator('.status-filter-chip[data-status="Devolvido"]');
+    await chip.focus();
+    await page.keyboard.press('Enter');
+    await page.waitForFunction(() => document.querySelector('#reportMessage').textContent === '2 pedidos no relatório.');
+    assert.equal(await page.locator('#reportStatus').inputValue(), 'Devolvido');
+    assert.equal(await chip.evaluate(node => node === document.activeElement), true);
+    assert.equal(await page.locator('#reportActiveFilter').isVisible(), true);
+    await page.locator('#reportClearStatusFilter').click();
+    await page.waitForFunction(() => document.querySelector('#reportMessage').textContent === '4 pedidos no relatório.');
+    assert.equal(await page.locator('#reportStatus').evaluate(node => node === document.activeElement), true);
+    await page.locator('#chartStatuses svg [data-status="Cancelado"]').click();
+    await page.waitForFunction(() => document.querySelector('#reportMessage').textContent === '1 pedido no relatório.');
+    assert.equal(await page.locator('#reportStatus').inputValue(), 'Cancelado');
+
+    const trigger = page.getByRole('button', { name: 'Exportar', exact: true });
+    await trigger.focus();
+    await page.keyboard.press('ArrowDown');
+    await page.keyboard.press('End');
+    assert.equal(await page.getByRole('menuitem', { name: 'CSV' }).evaluate(node => node === document.activeElement), true);
+    await page.keyboard.press('Escape');
+    assert.equal(await trigger.evaluate(node => node === document.activeElement), true);
+    assert.equal(await trigger.getAttribute('aria-expanded'), 'false');
+    for (const [label, format, mode] of [
+        ['Excel (.xlsx)', 'xlsx', null], ['PDF executivo completo', 'pdf', null], ['PDF executivo resumido', 'pdf', 'resumo'], ['CSV', 'csv', null]
+    ]) {
+        const request = page.waitForRequest(r => new URL(r.url()).pathname === `/api/gestao/relatorios/exportar.${format}`);
         const download = page.waitForEvent('download');
-        await page.getByRole('button', { name: 'Exportar CSV (Excel)' }).click();
-        assert.match((await download).suggestedFilename(), /^CHIP-relatorio-2026-10-01-2026-10-31\.csv$/);
+        await trigger.click();
+        await page.getByRole('menuitem', { name: label, exact: true }).click();
+        const query = new URL((await request).url()).searchParams;
+        assert.equal(query.get('inicio'), filters.inicio);
+        assert.equal(query.get('fim'), filters.fim);
+        assert.equal(query.get('status'), 'Cancelado');
+        assert.equal(query.get('modo'), mode);
+        assert.equal((await download).suggestedFilename(), `CHIP-relatorio-2026-10-01-2026-10-31.${format}`);
+        await page.locator('#reportExportMessage').filter({ hasText: 'Download iniciado' }).waitFor();
     }
+
     await page.locator('#reportStatus').selectOption('Pendente');
-    await page.getByRole('button', { name: 'Gerar relatório' }).click();
-    await page.getByRole('status').filter({ hasText: 'Nenhum pedido' }).waitFor();
-    assert.equal(await page.locator('#reportFullUsage tr').count(), 2);
-    assert.equal(await page.locator('#reportUnusedItems tr').count(), 7);
-    assert.equal(await page.locator('#reportBorrowedItems tr').count(), 3);
-    assert.equal(await page.locator('#reportLeastBorrowedItems tr').count(), 3);
+    await applyDates(filters.inicio, filters.fim);
+    assert.match(await output.textContent(), /Nenhum pedido/);
+    assert.equal(await table('reportFullUsage').locator('tr').count(), 2);
+    assert.equal(await table('reportRankingItems').locator('tr').count(), 3);
     await page.locator('#reportStatus').selectOption('');
-    await page.locator('#reportStart').fill('2030-01-01');
-    await page.locator('#reportEnd').fill('2030-01-01');
-    await page.getByRole('button', { name: 'Gerar relatório' }).click();
-    await page.getByRole('status').filter({ hasText: 'Nenhum pedido' }).waitFor();
+    await applyDates('2030-01-01', '2030-01-01');
+    await selectTab('Pedidos e devoluções');
     assert.match(await page.locator('#reportMetrics').innerText(), /Sem dados/);
-    assert.equal(await page.locator('#reportUnusedItems tr').count(), 9);
-    assert.equal(await page.locator('#reportLeastBorrowedItems tr').count(), 1);
-    assert.equal(await page.locator('#reportLeastBorrowedItems td').getAttribute('colspan'), '3');
-    assert.match(await page.locator('#reportLeastBorrowedItems').innerText(), /Nenhum/);
-    for (const width of [320, 390, 1280]) {
-        await page.setViewportSize({ width, height: 800 });
-        assert.equal(await page.locator('#reportLeastBorrowedItems tr').count(), 1);
-        assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, `Relatório vazio transborda em ${width}px`);
-        await page.emulateMedia({ media: 'print' });
-        assert.equal(await page.locator('.report-filters').isVisible(), false);
-        assert.equal(await page.locator('#reportContent').isVisible(), true);
-        assert.equal(await page.locator('#reportLeastBorrowedItems').isVisible(), true);
-        await page.emulateMedia({ media: 'screen' });
-    }
+    await selectTab('Uso do acervo');
+    assert.equal(await table('reportUnusedItems').locator('tr').count(), 9);
+    assert.equal(await table('reportRankingItems').locator('td').getAttribute('colspan'), '3');
+    await page.emulateMedia({ media: 'print' });
+    assert.equal(await page.locator('.report-filters').isVisible(), false);
+    assert.equal(await page.locator('#reportContent').isVisible(), true);
+    assert.equal(await table('reportRankingItems').isVisible(), true);
+    await page.emulateMedia({ media: 'screen', contrast: 'more', reducedMotion: 'reduce' });
+    await page.waitForFunction(() => document.documentElement.dataset.contrast === 'high');
+    await page.setViewportSize({ width: 320, height: 800 });
+    await page.evaluate(() => { document.documentElement.style.fontSize = '200%'; });
+    await noOverflow('320px / texto 200%');
+    await page.evaluate(() => { document.documentElement.style.fontSize = ''; });
 
     await page.route(url => url.pathname === '/api/gestao/relatorios', async route => {
         const response = await route.fetch();
         const data = await response.json();
-        data.relatorio.utilizacao.sem_emprestimo = Array.from({ length: 3000 }, (_, index) => ({ nome: `Item ${index + 1}`, disponiveis: 1 }));
+        data.relatorio.utilizacao.sem_emprestimo = Array.from({ length: 3000 }, (_, index) => ({
+            nome: `Peça ${index + 1}`, disponiveis: 1
+        }));
         await route.fulfill({ response, json: data });
     });
-    await page.setViewportSize({ width: 320, height: 800 });
-    await page.getByRole('button', { name: 'Gerar relatório' }).click();
-    const unused = page.locator('.report-table').filter({ has: page.locator('#reportUnusedItems') });
-    const unusedSummary = unused.locator('summary').filter({ hasText: '3.000 registros' });
-    await unusedSummary.waitFor();
-    assert.equal(await page.locator('#reportUnusedItems').isVisible(), false);
-    await page.getByRole('button', { name: 'Recolher tabelas' }).click();
-    assert.equal(await page.locator('.report-table:not(.report-table-empty)[open]').count(), 0);
-    await page.getByRole('button', { name: 'Expandir tabelas' }).click();
-    assert.equal(await page.locator('#reportUnusedItems').isVisible(), true);
-    await page.getByRole('button', { name: 'Recolher tabelas' }).click();
-    await page.getByRole('link', { name: 'Estatísticas dos pedidos' }).click();
-    assert.equal(await page.evaluate(() => document.activeElement.id), 'reportOrdersHeading');
-    await unusedSummary.focus();
-    await page.keyboard.press('Enter');
-    const unusedRows = page.locator('#reportUnusedItems tr');
+    await applyDates('2030-01-01', '2030-01-01');
+    assert.equal(await page.locator('#countUnused').textContent(), '3.000 registros');
+    const unusedRows = table('reportUnusedItems').locator('tr');
     assert.equal(await unusedRows.count(), 12);
-    assert.equal(await unusedRows.first().locator('td').first().textContent(), 'Item 1');
-    await unused.getByRole('button', { name: 'Mostrar mais' }).click();
-    assert.equal(await unusedRows.count(), 12);
-    assert.equal(await unusedRows.first().locator('td').first().textContent(), 'Item 13');
-    await unusedSummary.click();
-    assert.equal(await page.locator('#reportUnusedItems').isVisible(), false);
+    assert.equal(await unusedRows.first().locator('td').first().textContent(), 'Peça 1');
+    await page.locator('#pagerUnused').getByRole('button', { name: 'Mostrar mais' }).click();
+    assert.equal(await unusedRows.first().locator('td').first().textContent(), 'Peça 13');
     await page.evaluate(() => window.dispatchEvent(new Event('beforeprint')));
-    assert.equal(await page.locator('#reportUnusedItems').isVisible(), true);
     assert.equal(await unusedRows.count(), 3000);
-    assert.equal(await unusedRows.last().locator('td').first().textContent(), 'Item 3000');
     await page.evaluate(() => window.dispatchEvent(new Event('afterprint')));
-    assert.equal(await page.locator('#reportUnusedItems').isVisible(), false);
     assert.equal(await unusedRows.count(), 12);
-    await unusedSummary.click();
-    assert.equal(await unusedRows.first().locator('td').first().textContent(), 'Item 13');
-    await page.getByRole('button', { name: 'Gerar relatório' }).click();
-    await unusedSummary.waitFor();
-    assert.equal(await page.locator('#reportUnusedItems').isVisible(), false);
-    await unusedSummary.click();
-    assert.equal(await unusedRows.first().locator('td').first().textContent(), 'Item 1');
+    assert.equal(await unusedRows.first().locator('td').first().textContent(), 'Peça 13');
+    await page.locator('#searchUnused').fill('Peca 3000');
+    assert.equal(await unusedRows.count(), 1);
+    assert.match(await unusedRows.innerText(), /Peça 3000/);
+    await page.locator('#searchUnused').fill('componente ausente');
+    assert.match(await unusedRows.innerText(), /Nenhum resultado/);
+    await page.locator('#searchUnused').fill('');
+    assert.equal(await unusedRows.first().locator('td').first().textContent(), 'Peça 1');
+
+    await page.unrouteAll({ behavior: 'wait' });
+    await page.route(url => url.pathname === '/api/gestao/relatorios', route => route.fulfill({
+        status: 500, json: { success: false, message: 'Indisponível para teste.' }
+    }));
+    await page.locator('#reportApply').click();
+    await output.filter({ hasText: 'O painel exibe o último filtro aplicado' }).waitFor();
+    assert.equal(await page.locator('#reportContent').isVisible(), true);
+    assert.equal(await output.getAttribute('data-error'), 'true');
     assert.deepEqual(errors, []);
-    console.log('OK: relatórios agregam pedidos e uso físico por período, entradas históricas em 100% sem duplicação, limites São Paulo, itens sem retirada, menos emprestados com desempate estável, danos parciais, CSV seguro, autorização e interface em 320/390/1280px.');
+    console.log('OK: indicadores, procura e uso, renovação, séries, autorização, CSV, Excel aberto, PDF, filtros cruzados, teclado, paginação e relatório em 320/390/1280px.');
 } finally {
     if (browser) await browser.close();
     if (server) await new Promise(resolve => server.close(resolve));

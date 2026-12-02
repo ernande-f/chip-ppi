@@ -19,21 +19,44 @@
     <main class="container notification-page">
         <section class="page-header">
             <h1>Notificações</h1>
+            <p class="page-subtitle">Acompanhe aprovações, retiradas, prazos, devoluções e atualizações da sua conta.</p>
         </section>
-        <div class="notification-controls">
-            <label for="unreadOnly"><input id="unreadOnly" type="checkbox"> Mostrar somente não lidas</label>
-            <button id="readAll" type="button">Marcar todas como lidas</button>
+
+        <div class="notification-toolbar">
+            <div class="notification-filter-group" role="group" aria-label="Filtrar notificações">
+                <button id="filterAll" type="button" class="filter-segment" aria-pressed="true">
+                    <span>Todas</span>
+                </button>
+                <button id="unreadOnly" type="button" class="filter-segment" aria-pressed="false">
+                    <span>Não lidas</span>
+                    <span id="unreadCountBadge" class="filter-count">0</span>
+                </button>
+            </div>
+            <button id="readAll" type="button" class="btn-read-all" disabled>
+                <svg class="btn-icon" viewBox="0 0 20 20" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M2.5 10.5l3.2 3.2L12.5 6.8"></path>
+                    <path d="M8.5 10.5l3.2 3.2L18 6.8"></path>
+                </svg>
+                <span>Marcar todas como lidas</span>
+            </button>
         </div>
-        <p id="notificationStatus" role="status">Carregando notificações…</p>
-        <details id="emailStatus" hidden>
-            <summary>Envio de e-mails</summary>
-            <div id="emailDelivery"></div>
+
+        <p id="notificationStatus" class="notification-status" role="status">Carregando notificações…</p>
+
+        <details id="emailStatus" class="email-status-card" hidden>
+            <summary>
+                <span class="email-summary-title">Envio de e-mails</span>
+                <span id="emailStatusPill" class="email-pill">Verificando</span>
+            </summary>
+            <div id="emailDelivery" class="email-delivery"></div>
         </details>
-        <nav class="notification-controls" aria-label="Paginação das notificações">
+
+        <nav class="notification-pager" aria-label="Paginação das notificações">
             <button id="previousPage" type="button" disabled>Anterior</button>
-            <span id="notificationPage"></span>
+            <span id="notificationPage" class="notification-page-label"></span>
             <button id="nextPage" type="button" disabled>Próxima</button>
         </nav>
+
         <section id="notificationsList" aria-label="Suas notificações" aria-busy="true"></section>
     </main>
     <script type="module" src="/js/header-avatar.js"></script>
