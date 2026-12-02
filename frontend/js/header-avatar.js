@@ -1,4 +1,4 @@
-import { getInitials, getSession, isUserTechnical, getNotificacoes, logout } from './api.js';
+import { getInitials, getSession, isUserTechnical, getNotificacoes } from './api.js';
 import { createContrastButton } from './accessibility.js';
 
 const globalStyle = document.createElement('link');
@@ -62,25 +62,6 @@ function createProfileLink(name) {
     return link;
 }
 
-function createLogoutButton() {
-    const button = document.createElement('button');
-    button.type = 'button';
-    button.className = 'chip-logout';
-    button.textContent = 'Sair';
-    button.addEventListener('click', async () => {
-        if (!window.confirm('Deseja encerrar sua sessão?')) return;
-        button.disabled = true;
-        try {
-            await logout();
-            window.location.assign('/login');
-        } catch (error) {
-            button.disabled = false;
-            alert(error.message || 'Não foi possível encerrar a sessão.');
-        }
-    });
-    return button;
-}
-
 document.addEventListener('DOMContentLoaded', async () => {
     const navbar = document.querySelector('.navbar');
     const nav = navbar?.querySelector('.nav-links');
@@ -111,8 +92,7 @@ document.addEventListener('DOMContentLoaded', async () => {
             tools.append(
                 createNotificationsLink(),
                 createContrastButton(),
-                createProfileLink(profile?.nome || user.user_metadata?.name || user.email),
-                createLogoutButton()
+                createProfileLink(profile?.nome || user.user_metadata?.name || user.email)
             );
         } else {
             tools.append(createContrastButton(), navLink('/login', 'Entrar', ['/pages/login.html']));

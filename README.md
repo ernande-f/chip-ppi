@@ -134,7 +134,7 @@ Relatórios mostram os itens que chegaram a **100% do estoque emprestado durante
 
 Os detalhes dos pedidos continuam filtrados pela data de solicitação e situação atual, com itens mais solicitados, usuários mais ativos, unidades recebidas/danificadas, taxa de danos e tempo médio dos empréstimos concluídos. Exportação é **CSV compatível com Excel**, com proteção contra fórmulas em campos textuais e os novos indicadores; o botão de impressão permite salvar em PDF. Não há exportação XLSX nativa.
 
-O cabeçalho oferece **Alto contraste**, com preferência persistente e suporte à preferência do sistema, e **Sair** para quem está conectado. O logotipo abre o catálogo. Em telas menores, os links e a busca se ajustam à largura disponível. Os fluxos foram verificados por teclado e em larguras de 320, 390 e 1280 pixels; ainda requerem homologação em aparelho real e com leitor de tela.
+O cabeçalho oferece **Alto contraste**, com preferência persistente e suporte à preferência do sistema; o botão **Sair** permanece na página de perfil, com confirmação. O logotipo abre o catálogo. Em telas menores, os links e a busca se ajustam à largura disponível. Os fluxos foram verificados por teclado e em larguras de 320, 390 e 1280 pixels; ainda requerem homologação em aparelho real e com leitor de tela.
 
 O [estado do sistema e plano de conclusão](docs/estado-do-sistema.md) cruza a implementação com o documento oficial v5 e o cronograma. Mobile e acessibilidade, incluindo alto contraste e baixa visão, são requisitos permanentes registrados em `AGENTS.md`.
 

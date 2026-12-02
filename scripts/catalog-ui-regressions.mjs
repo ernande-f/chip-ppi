@@ -107,7 +107,7 @@ async function checkNavbar(page, role) {
     for (const name of ['Usuários', 'Relatórios']) {
         assert.equal(await navbar.getByRole('link', { name, exact: true }).count(), role === 'admin' ? 1 : 0);
     }
-    assert.equal(await navbar.getByRole('button', { name: 'Sair', exact: true }).count(), role === 'visitor' ? 0 : 1);
+    assert.equal(await navbar.getByRole('button', { name: 'Sair', exact: true }).count(), 0);
     assert.equal(await navbar.getByRole('link', { name: 'Entrar', exact: true }).count(), role === 'visitor' ? 1 : 0);
     for (let index = 1; index < await controls.count(); index++) {
         await page.keyboard.press('Tab');

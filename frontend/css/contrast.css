@@ -42,7 +42,8 @@
         .navbar, .main-footer, .right-side, .right-panel, .card, .item-card, .order-card,
         .cart-table, .checkout-card, .orders-history, .notification-card, .management-user,
         .management-detail, .management-order, .report-filters, .report-metric, .report-table-wrap,
-        .modal-card, .modal-content, .info-modal-card, .renewal-form, .return-item, .modal-table
+        .modal-card, .modal-content, .info-modal-card, .renewal-form, .return-item, .modal-table,
+        .photo-preview-card
     ) {
         background: var(--contrast-surface);
         color: var(--contrast-text);
@@ -86,7 +87,7 @@
         .order-date, .order-text, .user-email, .user-role, .modal-date, .modal-subtitle, .product-details span,
         .modal-prod-details span, .devolution-date, .disclaimer, .history-date, .form-footer-note, .management-help,
         .info-slide-subtitle, .info-slide-text, .unit-text, .catalog-filter, .catalog-empty, .report-note, .tab-note,
-        .notification-card time
+        .notification-card time, .photo-preview-filename
     ) { color: var(--contrast-muted); }
 
     :root[data-contrast="high"] :where(a:not(.nav-link-item, .order-card), .profile-actions .logout, .product-details-toggle, .quantity-control button, .delete-btn) {
@@ -129,9 +130,10 @@
     :root[data-contrast="high"] .form-group textarea:focus-visible { outline: 3px solid var(--contrast-accent); outline-offset: 3px; }
 
     :root[data-contrast="high"] :where(
-        .chip-contrast, .chip-logout, .list-pager button, .board-toggle, .tab, .report-secondary,
+        .chip-contrast, .list-pager button, .board-toggle, .tab, .report-secondary,
         .report-table > summary, .management-page button, .notification-page button, .btn-cancel,
-        .btn-terms-back, .btn-terms-print, .btn-terms-close, .modal-cancel-btn, .btn-cancel-inline
+        .btn-terms-back, .btn-terms-print, .btn-terms-close, .modal-cancel-btn, .btn-cancel-inline,
+        .btn-remove-photo
     ) {
         background: var(--contrast-raised);
         color: var(--contrast-text);
@@ -186,13 +188,17 @@
         background: #32291e;
         border-color: var(--contrast-accent);
     }
-    :root[data-contrast="high"] #reportMessage[data-error="true"] { color: var(--contrast-danger); }
+    :root[data-contrast="high"] .photo-preview-frame {
+        background: var(--contrast-canvas);
+        border-color: var(--contrast-line);
+    }
+    :root[data-contrast="high"] :where(#reportMessage[data-error="true"], .photo-status[data-error="true"]) { color: var(--contrast-danger); }
 
     @media (hover: hover) and (pointer: fine) {
         :root[data-contrast="high"] :where(
-            .chip-header-ready .nav-link-item, .chip-contrast[aria-pressed="false"], .chip-logout,
+            .chip-header-ready .nav-link-item, .chip-contrast[aria-pressed="false"],
             .management-page button:not(.management-primary), .notification-page button,
-            .report-secondary, .btn-terms-print, .btn-terms-back
+            .report-secondary, .btn-terms-print, .btn-terms-back, .btn-remove-photo
         ):hover:not(:disabled) { background: var(--contrast-hover); }
         :root[data-contrast="high"] :where(
             .btn-entrar, .btn-submit, .btn-enviar, .btn-save, .btn-register-new, .btn-edit-item, .btn-concluir,
