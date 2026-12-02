@@ -195,6 +195,10 @@ body {
 .main-title { font-size: 2.2rem; font-weight: 700; margin-bottom: 5px; }
 .sub-section-title { font-size: 1.1rem; color: var(--text-brown); margin-bottom: 25px; font-weight: 600; }
 .section-title-black { font-size: 1.8rem; font-weight: 700; margin: 60px 0 25px 0; }
+.history-section > summary { min-height: 44px; margin: 60px 0 25px; cursor: pointer; touch-action: manipulation; }
+.history-section > summary h2 { display: inline; margin: 0; }
+.student-history-period { display: grid; gap: 6px; width: fit-content; max-width: 100%; margin-bottom: 16px; font-weight: 600; }
+.student-history-period select { min-height: 44px; border: 1px solid #aaa; border-radius: 8px; padding: 8px 12px; background: #fff; color: inherit; font: inherit; }
 
 /* --- SEÇÃO: CARRINHO --- */
 .cart-container { display: flex; gap: 30px; align-items: flex-start; }
@@ -206,6 +210,7 @@ body {
     border: 1px solid #54320f;
     overflow: hidden; 
 }
+.cart-table > .list-pager { padding-inline: 16px; }
 
 .table-header { 
     display: flex; 
@@ -232,16 +237,37 @@ body {
 .quantity-control { 
     display: flex; 
     align-items: center; 
-    gap: 15px; 
+    gap: 8px; 
     border: 1px solid #bbb; 
-    padding: 5px 18px; 
+    padding: 2px 8px; 
     border-radius: 25px; 
     font-weight: 700; 
 }
 
-.quantity-control button { border: none; background: none; font-size: 1.3rem; cursor: pointer; color: #555; }
+.quantity-control button {
+    border: none;
+    background: none;
+    font-size: 1.3rem;
+    cursor: pointer;
+    color: #555;
+    min-width: 44px;
+    min-height: 44px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+}
 
-.delete-btn { border: none; background: none; cursor: pointer; color: #333; }
+.delete-btn {
+    border: none;
+    background: none;
+    cursor: pointer;
+    color: #333;
+    min-width: 44px;
+    min-height: 44px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+}
 
 /* CHECKOUT CARD E SELETOR CUSTOMIZADO */
 .checkout-card { 
@@ -255,15 +281,19 @@ body {
 
 .duration-row { 
     display: flex; 
+    flex-wrap: wrap;
     align-items: center; 
     justify-content: space-between; 
+    gap: 8px 12px;
     margin-bottom: 25px; 
     font-weight: 700; 
 }
 
 /* O seletor que você pediu para ajustar */
 .duration-select {
-    width: 110px;
+    min-width: 110px;
+    width: auto;
+    min-height: 44px;
     appearance: none; 
     -webkit-appearance: none;
     -moz-appearance: none;
@@ -271,11 +301,11 @@ body {
     color: #333;
     border: none; /* Sem linha no contorno */
     border-radius: 12px; /* Bordas redondas */
-    padding: 8px 15px;
+    padding: 8px 32px 8px 15px;
     font-family: 'Inter', sans-serif;
+    font-size: 1rem;
     font-weight: 600;
     cursor: pointer;
-    outline: none;
     /* Adiciona a setinha customizada pois removemos a padrão */
     background-image: url("data:image/svg+xml;charset=UTF-8,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3e%3cpolyline points='6 9 12 15 18 9'%3e%3c/polyline%3e%3c/svg%3e");
     background-repeat: no-repeat;
@@ -284,6 +314,7 @@ body {
 }
 
 .duration-select:hover { background-color: #e5e5e5; }
+.duration-select:focus-visible { outline: 3px solid #965700; outline-offset: 2px; }
 
 .finish-btn { 
     width: 100%; 
@@ -323,9 +354,8 @@ body {
     border-radius: 10px;
     padding: 10px 12px;
     font-family: inherit;
-    font-size: 0.85rem;
+    font-size: 1rem;
     background-color: #fafafa;
-    outline: none;
     transition: border-color 0.2s, box-shadow 0.2s;
 }
 
@@ -333,6 +363,11 @@ body {
     border-color: var(--primary-orange);
     box-shadow: 0 0 0 2px rgba(242, 169, 51, 0.2);
     background-color: #fff;
+}
+
+.justification-input:focus-visible {
+    outline: 3px solid #965700;
+    outline-offset: 2px;
 }
 
 .modal-justification {
@@ -466,7 +501,7 @@ button.ongoing-card:hover {
 
 .status-icon.yellow { 
     background: #fde021; 
-    color: white; /* Exclamação branca conforme a imagem */
+    color: #33200c;
     box-shadow: 0 4px 10px rgba(253, 224, 33, 0.2); /* Leve brilho amarelo */
 }
 
@@ -669,7 +704,7 @@ button.ongoing-card:hover {
     display: flex; 
     margin-bottom: 40px;
     overflow: hidden; 
-    border: none !important; /* Força a retirada de qualquer borda do container */
+    border: 1px solid transparent;
 }
 
 /* Estilo das abas */
@@ -681,11 +716,7 @@ button.ongoing-card:hover {
     color: #333;
     cursor: pointer;
     transition: 0.2s;
-    
-    /* REMOÇÃO TOTAL DE BORDAS E LINHAS */
-    border: none !important; 
-    border-bottom: 0 !important; 
-    outline: none;
+    border: 1px solid transparent;
     background: transparent;
 }
 
@@ -694,21 +725,26 @@ button.ongoing-card:hover {
     background: rgba(0,0,0,0.05);
 }
 
+.tab:focus-visible {
+    outline: 3px solid #965700;
+    outline-offset: 2px;
+}
+
 /* QUANDO SELECIONADO: Apenas Negrito */
 /* Se estiver usando a classe .active via JS */
 .tab.active {
-    font-weight: 700 !important; 
+    font-weight: 700; 
     background: rgba(0,0,0,0.08); /* Fundo sutil para indicar seleção */
-    border: none !important; 
+    border: 1px solid transparent;
 }
 
 /* Se estiver usando a técnica do Radio Button (HTML puro) */
 #tab-pendente:checked ~ .history-tabs label[for="tab-pendente"],
 #tab-aceito:checked ~ .history-tabs label[for="tab-aceito"],
 #tab-negado:checked ~ .history-tabs label[for="tab-negado"] {
-    font-weight: 700 !important;
+    font-weight: 700;
     background: rgba(0,0,0,0.08);
-    border: none !important;
+    border: 1px solid transparent;
 }
 
 .history-card { 
@@ -731,7 +767,7 @@ button.history-card {
 
 .history-grid {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr));
     gap: 20px;
 }
 
@@ -800,23 +836,6 @@ button.history-card {
     padding-right: 12px;
     margin-bottom: 15px;
 }
-
-.modal-terms-scrollable::-webkit-scrollbar {
-    width: 6px;
-}
-
-.modal-terms-scrollable::-webkit-scrollbar-track {
-    background: #f1f1f1;
-    border-radius: 4px;
-}
-
-.modal-terms-scrollable::-webkit-scrollbar-thumb {
-    background: #d4a76a;
-    border-radius: 4px;
-}
-
-.modal-terms-scrollable .terms-intro-card,
-.modal-terms-scrollable .term-card { padding: 16px 18px; gap: 14px; }
 
 .modal-terms-actions {
     display: flex;
@@ -913,6 +932,14 @@ button.history-card {
     .modal-qty-badge { flex-shrink: 0; }
 }
 
+@media (max-width: 600px) {
+    .modal-item-row, .modal-table-header { padding: 12px 10px; gap: 8px; }
+    .modal-prod-info { gap: 10px; }
+    .modal-prod-info img { width: 48px; height: 48px; flex-shrink: 0; border-radius: 10px; }
+    .modal-prod-details strong { font-size: 1rem; }
+    .modal-qty-badge { padding: 4px 12px; font-size: 0.9rem; }
+}
+
 .pickup-deadline-note { margin: 16px 0; font-size: 13px; line-height: 1.5; }
 .renewal-form { margin-top: 20px; padding: 16px; border: 1px solid #b9853c; border-radius: 10px; }
 .renewal-form label { display: block; margin: 12px 0 6px; font-weight: 600; }
@@ -921,4 +948,5 @@ button.history-card {
 .loan-feedback:empty { display: none; }
 .renewal-badge { display: inline-block; font-size: 0.85rem; font-weight: 700; color: #624000; }
 #studentOrderActions, .renewal-form .modal-actions { gap: 12px; flex-wrap: wrap; }
+#renewalForm:not([hidden]) ~ #studentOrderActions { display: none; }
 #studentOrderActions .action-btn, .renewal-form .action-btn { min-width: 0; min-height: 44px; flex: 1 1 190px; font-size: 1rem; }

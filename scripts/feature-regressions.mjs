@@ -91,19 +91,33 @@ try {
             await page.locator('#contrastToggle').waitFor({ state: 'attached' });
             if (file === 'relatorios.html') await page.locator('#reportContent:not([hidden])').waitFor();
             if (file === 'usuarios.html') await page.locator('#usersList button').first().waitFor();
-            if (file === 'notificacoes.html') await page.getByRole('heading', { name: 'Envio de e-mails' }).waitFor();
+            if (file === 'notificacoes.html') {
+                await page.locator('#emailStatus > summary').click();
+                await page.locator('#emailDelivery > p').first().waitFor();
+            }
             assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `${file} em ${width}px`);
+            if (width === 320) {
+                assert.ok(await page.evaluate(() => {
+                    const root = document.documentElement;
+                    root.style.fontSize = '200%';
+                    const fits = root.scrollWidth <= innerWidth;
+                    root.style.fontSize = '';
+                    return fits;
+                }), `${file} em 320px com texto a 200%`);
+            }
         }
     }
-    await page.locator('.chip-menu > summary').click();
     await page.locator('#contrastToggle').click();
     assert.equal(await page.locator('html').getAttribute('data-contrast'), 'high');
+    await page.goto(`${base}/perfil`);
+    await page.locator('#profileRole').getByText('Administrador', { exact: true }).waitFor();
+    assert.equal(await page.locator('.role-badge').evaluate(node => getComputedStyle(node).backgroundColor), 'rgb(44, 47, 55)');
     await page.goto(`${base}/relatorios.html`);
     await page.locator('#reportContent:not([hidden])').waitFor();
     assert.equal(await page.locator('#contrastToggle').getAttribute('aria-pressed'), 'true');
-    assert.equal(await page.locator('body').evaluate(node => getComputedStyle(node).backgroundColor), 'rgb(0, 0, 0)');
+    assert.equal(await page.locator('body').evaluate(node => getComputedStyle(node).backgroundColor), 'rgb(20, 21, 25)');
+    assert.equal(await page.locator('.report-metric').first().evaluate(node => getComputedStyle(node).backgroundColor), 'rgb(32, 34, 40)');
     await page.screenshot({ path: join(artifacts, 'reports-high-contrast.png'), fullPage: true });
-    await page.locator('.chip-menu > summary').click();
     await page.locator('#contrastToggle').click();
     await page.screenshot({ path: join(artifacts, 'reports.png'), fullPage: true });
     await context.addCookies([cookie(student)]);

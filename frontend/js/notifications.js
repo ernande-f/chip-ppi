@@ -2,26 +2,41 @@ import { apiRequest, getSession, getNotificacoes, lerNotificacao, lerTodasNotifi
 
 let page = 1;
 let busy = false;
+let pendingReload = null;
 const el = id => document.getElementById(id);
 const create = (tag, text) => { const node = document.createElement(tag); node.textContent = text; return node; };
 
-async function loadNotifications(focus = document.activeElement) {
-    if (busy) return;
+async function loadNotifications(focus = document.activeElement, targetPage = null) {
+    if (busy) {
+        pendingReload = {
+            focus,
+            targetPage: targetPage ?? pendingReload?.targetPage ?? null,
+            cardId: focus?.closest?.('[data-notification-id]')?.dataset.notificationId || null
+        };
+        return;
+    }
     busy = true;
     const list = el('notificationsList');
-    const focusedCard = list.contains(focus) ? focus.closest('[data-notification-id]') : null;
+    const focusedCard = focus && list.contains(focus) ? focus.closest('[data-notification-id]') : null;
     const focusedIndex = [...list.children].indexOf(focusedCard);
+    const prevDisabled = {
+        readAll: el('readAll').disabled,
+        previousPage: el('previousPage').disabled,
+        nextPage: el('nextPage').disabled
+    };
     el('notificationsList').setAttribute('aria-busy', 'true');
     el('readAll').disabled = true;
     el('unreadOnly').disabled = true;
     el('previousPage').disabled = true;
     el('nextPage').disabled = true;
     try {
-        let data = await getNotificacoes({ page, unreadOnly: el('unreadOnly').checked });
-        if (page > 1 && !data.notificacoes.length) {
-            page = Math.max(1, data.totalPages);
-            data = await getNotificacoes({ page, unreadOnly: el('unreadOnly').checked });
+        let nextPage = targetPage ?? page;
+        let data = await getNotificacoes({ page: nextPage, unreadOnly: el('unreadOnly').checked });
+        if (nextPage > 1 && !data.notificacoes.length) {
+            nextPage = Math.max(1, data.totalPages);
+            data = await getNotificacoes({ page: nextPage, unreadOnly: el('unreadOnly').checked });
         }
+        page = nextPage;
         el('notificationsList').replaceChildren();
         for (const notification of data.notificacoes) {
             const card = document.createElement('article');
@@ -61,22 +76,35 @@ async function loadNotifications(focus = document.activeElement) {
         window.dispatchEvent(new Event('chip-notifications-updated'));
     } catch (error) {
         el('notificationStatus').textContent = error.message || 'Não foi possível consultar as notificações.';
+        el('readAll').disabled = prevDisabled.readAll;
+        el('previousPage').disabled = prevDisabled.previousPage;
+        el('nextPage').disabled = prevDisabled.nextPage;
     } finally {
         busy = false;
         el('notificationsList').setAttribute('aria-busy', 'false');
         el('unreadOnly').disabled = false;
-        if ([focus, document.body].includes(document.activeElement)) {
+        if (pendingReload) {
+            const next = pendingReload;
+            pendingReload = null;
+            const nextCard = next.cardId
+                ? [...list.children].find(node => node.dataset.notificationId === next.cardId)
+                : null;
+            const nextFocus = next.focus?.isConnected
+                ? next.focus
+                : nextCard?.querySelector('button:not(:disabled), a') || document.activeElement;
+            void loadNotifications(nextFocus, next.targetPage);
+        } else if ([focus, document.body].includes(document.activeElement)) {
             if (focusedCard) {
                 const card = [...list.children].find(node => node.dataset.notificationId === focusedCard.dataset.notificationId)
                     || list.children[Math.min(focusedIndex, list.children.length - 1)];
-                const target = card?.querySelector(focus.tagName === 'BUTTON' ? 'button:not(:disabled)' : 'a')
+                const target = card?.querySelector(focus?.tagName === 'BUTTON' ? 'button:not(:disabled)' : 'a')
                     || card?.querySelector('a');
                 if (target) target.focus();
                 else {
                     el('notificationStatus').tabIndex = -1;
                     el('notificationStatus').focus();
                 }
-            } else if (['readAll', 'unreadOnly', 'previousPage', 'nextPage'].includes(focus.id)) {
+            } else if (['readAll', 'unreadOnly', 'previousPage', 'nextPage'].includes(focus?.id)) {
                 if (!focus.disabled) focus.focus();
                 else {
                     el('notificationStatus').tabIndex = -1;
@@ -88,9 +116,9 @@ async function loadNotifications(focus = document.activeElement) {
 }
 
 document.addEventListener('DOMContentLoaded', async () => {
-    el('unreadOnly').addEventListener('change', () => { page = 1; loadNotifications(); });
-    el('previousPage').addEventListener('click', () => { page--; loadNotifications(); });
-    el('nextPage').addEventListener('click', () => { page++; loadNotifications(); });
+    el('unreadOnly').addEventListener('change', () => loadNotifications(document.activeElement, 1));
+    el('previousPage').addEventListener('click', () => { if (page > 1) loadNotifications(document.activeElement, page - 1); });
+    el('nextPage').addEventListener('click', () => loadNotifications(document.activeElement, page + 1));
     el('readAll').addEventListener('click', async () => {
         const focus = document.activeElement;
         el('readAll').disabled = true;
@@ -102,11 +130,11 @@ document.addEventListener('DOMContentLoaded', async () => {
         const delivery = await apiRequest('/api/notificacoes/envios').catch(() => null);
         if (delivery) {
             el('emailStatus').hidden = false;
-            el('emailStatus').append(create('h2', 'Envio de e-mails'), create('p', delivery.habilitado
+            el('emailDelivery').append(create('p', delivery.habilitado
                 ? 'Envio habilitado. As tentativas são processadas em segundo plano.'
                 : 'Envio desativado nesta instalação. As notificações continuam disponíveis aqui; configure o remetente e o serviço para habilitar novos e-mails.'));
             const labels = { pendente: 'Aguardando envio', enviando: 'Em processamento', enviado: 'Enviados', falha: 'Falhas', desativado: 'Sem envio por e-mail' };
-            for (const row of delivery.fila) el('emailStatus').append(create('p', `${labels[row.estado]}: ${row.total}`));
+            for (const row of delivery.fila) el('emailDelivery').append(create('p', `${labels[row.estado]}: ${row.total}`));
         }
     }
 });

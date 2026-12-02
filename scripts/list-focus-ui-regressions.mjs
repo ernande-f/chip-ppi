@@ -23,7 +23,8 @@ app.delete('/api/carrinho/itens/:id', (req, res) => {
 app.get('/api/notificacoes', (req, res) => {
     const unread = notifications.filter(item => !item.lida_em);
     const items = req.query.unreadOnly === 'true' ? unread : notifications;
-    setTimeout(() => res.json({ notificacoes: items, nao_lidas: unread.length, total: items.length, totalPages: 1 }), 40);
+    const start = (Number(req.query.page || 1) - 1) * 20;
+    setTimeout(() => res.json({ notificacoes: items.slice(start, start + 20), nao_lidas: unread.length, total: items.length, totalPages: Math.ceil(items.length / 20) }), 40);
 });
 app.patch('/api/notificacoes/:id/lida', (req, res) => {
     notifications.find(item => item.id_notificacao === Number(req.params.id)).lida_em = '2026-11-05T13:00:00Z';
@@ -79,6 +80,10 @@ try {
         notifications = notices();
         await page.goto(`${base}/pages/notificacoes.html`);
         await page.locator('[data-notification-id="3"]').waitFor();
+        assert.ok(await page.locator('.notification-card.unread').first().evaluate(node => {
+            const style = getComputedStyle(node);
+            return style.borderLeftWidth === style.borderRightWidth && style.borderLeftColor === style.borderRightColor;
+        }));
         assert.equal(await page.evaluate(() => document.activeElement.tagName), 'BODY');
         await page.locator('#unreadOnly').focus();
         await page.keyboard.press('Space');
@@ -105,6 +110,19 @@ try {
         await waitFocus('#notificationStatus');
         assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `Transbordamento em ${width}px`);
     }
+    const [notice] = notices();
+    notifications = Array.from({ length: 300 }, (_, index) => ({ ...notice, id_notificacao: index + 1 }));
+    await page.setViewportSize({ width: 320, height: 800 });
+    await page.reload();
+    await page.locator('[data-notification-id="1"]').waitFor();
+    const cards = page.locator('#notificationsList article');
+    assert.equal(await cards.count(), 20);
+    assert.ok(await page.locator('#nextPage').evaluate(node => node.getBoundingClientRect().bottom < document.querySelector('#notificationsList').getBoundingClientRect().top));
+    await page.locator('#nextPage').focus();
+    await page.keyboard.press('Enter');
+    await page.locator('[data-notification-id="21"]').waitFor();
+    assert.equal(await cards.count(), 20);
+    await waitFocus('#nextPage');
     assert.deepEqual(errors, []);
     console.log('OK: carrinho e notificações preservam foco, escolhem vizinho/resumo e não roubam foco inicial ou movido durante a resposta em 320/390/1280px.');
 } finally {

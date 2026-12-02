@@ -265,6 +265,50 @@ try {
         assert.equal(await page.locator('#reportLeastBorrowedItems').isVisible(), true);
         await page.emulateMedia({ media: 'screen' });
     }
+
+    await page.route(url => url.pathname === '/api/gestao/relatorios', async route => {
+        const response = await route.fetch();
+        const data = await response.json();
+        data.relatorio.utilizacao.sem_emprestimo = Array.from({ length: 3000 }, (_, index) => ({ nome: `Item ${index + 1}`, disponiveis: 1 }));
+        await route.fulfill({ response, json: data });
+    });
+    await page.setViewportSize({ width: 320, height: 800 });
+    await page.getByRole('button', { name: 'Gerar relatório' }).click();
+    const unused = page.locator('.report-table').filter({ has: page.locator('#reportUnusedItems') });
+    const unusedSummary = unused.locator('summary').filter({ hasText: '3.000 registros' });
+    await unusedSummary.waitFor();
+    assert.equal(await page.locator('#reportUnusedItems').isVisible(), false);
+    await page.getByRole('button', { name: 'Recolher tabelas' }).click();
+    assert.equal(await page.locator('.report-table:not(.report-table-empty)[open]').count(), 0);
+    await page.getByRole('button', { name: 'Expandir tabelas' }).click();
+    assert.equal(await page.locator('#reportUnusedItems').isVisible(), true);
+    await page.getByRole('button', { name: 'Recolher tabelas' }).click();
+    await page.getByRole('link', { name: 'Estatísticas dos pedidos' }).click();
+    assert.equal(await page.evaluate(() => document.activeElement.id), 'reportOrdersHeading');
+    await unusedSummary.focus();
+    await page.keyboard.press('Enter');
+    const unusedRows = page.locator('#reportUnusedItems tr');
+    assert.equal(await unusedRows.count(), 12);
+    assert.equal(await unusedRows.first().locator('td').first().textContent(), 'Item 1');
+    await unused.getByRole('button', { name: 'Mostrar mais' }).click();
+    assert.equal(await unusedRows.count(), 12);
+    assert.equal(await unusedRows.first().locator('td').first().textContent(), 'Item 13');
+    await unusedSummary.click();
+    assert.equal(await page.locator('#reportUnusedItems').isVisible(), false);
+    await page.evaluate(() => window.dispatchEvent(new Event('beforeprint')));
+    assert.equal(await page.locator('#reportUnusedItems').isVisible(), true);
+    assert.equal(await unusedRows.count(), 3000);
+    assert.equal(await unusedRows.last().locator('td').first().textContent(), 'Item 3000');
+    await page.evaluate(() => window.dispatchEvent(new Event('afterprint')));
+    assert.equal(await page.locator('#reportUnusedItems').isVisible(), false);
+    assert.equal(await unusedRows.count(), 12);
+    await unusedSummary.click();
+    assert.equal(await unusedRows.first().locator('td').first().textContent(), 'Item 13');
+    await page.getByRole('button', { name: 'Gerar relatório' }).click();
+    await unusedSummary.waitFor();
+    assert.equal(await page.locator('#reportUnusedItems').isVisible(), false);
+    await unusedSummary.click();
+    assert.equal(await unusedRows.first().locator('td').first().textContent(), 'Item 1');
     assert.deepEqual(errors, []);
     console.log('OK: relatórios agregam pedidos e uso físico por período, entradas históricas em 100% sem duplicação, limites São Paulo, itens sem retirada, menos emprestados com desempate estável, danos parciais, CSV seguro, autorização e interface em 320/390/1280px.');
 } finally {

@@ -6,7 +6,9 @@
 .management-page input, .management-page select, .management-page textarea { width: 100%; min-width: 0; border: 1px solid #aaa; border-radius: 8px; padding: 12px; background: #fff; color: #292929; font-size: 1rem; }
 .management-page label { display: block; font-weight: 600; margin: 18px 0 8px; }
 .management-page button { min-height: 44px; border: 1px solid #b8a183; padding: 10px 16px; border-radius: 8px; background: white; color: #54320f; cursor: pointer; font-weight: 600; }
-.management-page button:hover { background: #fff3df; }
+@media (hover: hover) and (pointer: fine) {
+    .management-page button:hover { background: #fff3df; }
+}
 .management-page button:disabled { cursor: default; opacity: .6; }
 .management-page .management-primary { background: #f2a933; border-color: #b57b20; color: #33200c; }
 .management-search { max-width: 650px; margin-bottom: 24px; }
@@ -19,7 +21,7 @@
 .management-user[aria-current="true"] { border: 2px solid #965700; padding: 19px; }
 .management-email { overflow-wrap: anywhere; }
 .management-actions, .management-pagination { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin-top: 20px; }
-.management-pagination { justify-content: space-between; }
+.management-pagination { justify-content: space-between; margin: 0 0 12px; }
 .management-help { color: #5d554b; font-size: .9rem; }
 .management-detail h2 { margin-top: 0; }
 .management-detail h3 { margin-top: 28px; }
