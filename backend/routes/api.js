@@ -1,6 +1,7 @@
 import express from 'express';
 import { verifySessionAuth, optionalSessionAuth } from '../middleware/authSession.js';
 import {
+    getProfileByAuthUserId,
     getProfileSummaryByAuthUserId,
     revokeUserSessions,
     updateProfileByAuthUserId,
@@ -18,7 +19,7 @@ import {
     updateProduct
 } from '../services/productService.js';
 import { startGoogleLogin, completeGoogleLogin } from '../services/googleAuth.js';
-import { clearSessionCookie, setSessionCookie, verifySessionToken } from '../services/sessionAuth.js';
+import { clearSessionCookie, consumeBlockedLoginCookie, setBlockedLoginCookie, setSessionCookie, verifySessionToken } from '../services/sessionAuth.js';
 import {
     assertAccountIsActive,
     AccountAccessError
@@ -99,10 +100,11 @@ router.get('/auth/google/callback', async (req, res) => {
     res.set('Cache-Control', 'no-store');
     const started = Date.now();
     let stage = 'oauth';
+    let profile;
     try {
         const identity = await completeGoogleLogin(req, res);
         stage = 'perfil';
-        const profile = await upsertGoogleUserProfile(identity);
+        profile = await upsertGoogleUserProfile(identity);
         assertAccountIsActive(profile);
         stage = 'sessao';
         setSessionCookie(res, {
@@ -120,8 +122,29 @@ router.get('/auth/google/callback', async (req, res) => {
             codigo: error.cause?.code || error.code,
             duracao_ms: Date.now() - started
         });
+        if (error instanceof AccountAccessError) {
+            clearSessionCookie(res);
+            if (profile) setBlockedLoginCookie(res, profile.auth_user_id);
+            return res.redirect('/login?error=blocked');
+        }
         const networkError = error.name === 'TimeoutError' || (error.googleStage && error.name === 'TypeError');
-        return res.redirect(error instanceof AccountAccessError ? '/login?error=blocked' : networkError ? '/login?error=network' : '/login?error=google');
+        return res.redirect(networkError ? '/login?error=network' : '/login?error=google');
+    }
+});
+
+router.get('/auth/blocked-login', async (req, res, next) => {
+    res.set('Cache-Control', 'no-store');
+    try {
+        const authUserId = consumeBlockedLoginCookie(req, res);
+        const profile = authUserId ? await getProfileByAuthUserId(authUserId) : null;
+        if (!profile) return res.json({ bloqueio: null });
+
+        const manual = !profile.status_conta;
+        const ate = profile.bloqueio_automatico_ativo ? profile.bloqueio_automatico_ate : null;
+        const bloqueio = manual || ate ? { manual, motivo: manual ? profile.motivo_bloqueio : null, ate } : null;
+        return res.json({ bloqueio });
+    } catch (error) {
+        next(error);
     }
 });
 

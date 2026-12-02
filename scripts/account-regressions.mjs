@@ -1,10 +1,11 @@
 import assert from 'node:assert/strict';
-import { randomUUID } from 'node:crypto';
+import { generateKeyPairSync, randomUUID } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { once } from 'node:events';
 import postgres from 'postgres';
 import express from 'express';
 import cookieParser from 'cookie-parser';
+import jwt from 'jsonwebtoken';
 
 const adminUrl = process.env.TEST_DATABASE_URL;
 if (!adminUrl || !['localhost', '127.0.0.1'].includes(new URL(adminUrl).hostname)) throw new Error('Defina TEST_DATABASE_URL para um PostgreSQL local de testes com permissão de criar bancos.');
@@ -19,6 +20,10 @@ try {
     process.env.DATABASE_URL = url.href;
     process.env.APP_SESSION_SECRET = 'account-regression-session-secret-at-least-32-characters';
     process.env.NOTIFICATION_EMAIL_ENABLED = 'false';
+    Object.assign(process.env, {
+        APP_URL: 'http://localhost:3000', GOOGLE_CLIENT_ID: 'accounts-test-client',
+        GOOGLE_CLIENT_SECRET: 'accounts-test-secret', GOOGLE_ALLOWED_DOMAINS: 'example.test'
+    });
     db = (await import('../backend/db.js')).default;
     const setup = await db.reserve();
     try {
@@ -42,13 +47,65 @@ try {
     const app = express();
     app.use(express.json(), cookieParser());
     app.use('/api', (await import('../backend/routes/users.js')).default);
+    app.use('/api', (await import('../backend/routes/api.js')).default);
     server = app.listen(0, '127.0.0.1');
     await once(server, 'listening');
-    const base = `http://127.0.0.1:${server.address().port}/api/gestao/usuarios`;
+    const origin = `http://127.0.0.1:${server.address().port}`;
+    const base = `${origin}/api/gestao/usuarios`;
     const request = (path, user, body) => fetch(`${base}${path}`, {
         method: body ? 'PATCH' : 'GET', headers: { ...(user ? { Authorization: `Bearer ${token(user)}` } : {}), 'Content-Type': 'application/json' },
         ...(body ? { body: JSON.stringify(body) } : {})
     });
+    const { privateKey, publicKey } = generateKeyPairSync('rsa', { modulusLength: 2048 });
+    const jwk = { ...publicKey.export({ format: 'jwk' }), kid: 'accounts-test-key', use: 'sig' };
+    async function googleLogin(user) {
+        const fetchLocal = globalThis.fetch;
+        const start = await fetchLocal(`${origin}/api/auth/google`, { redirect: 'manual' });
+        const google = new URL(start.headers.get('location'));
+        const cookies = start.headers.getSetCookie();
+        const flowCookie = cookies.find(cookie => cookie.startsWith('google_login=')).split(';')[0];
+        assert.ok(cookies.some(cookie => cookie.startsWith('blocked_login=;')));
+        assert.ok(cookies.some(cookie => cookie.startsWith('authcookie=;')));
+        const idToken = jwt.sign({
+            sub: user.google_sub, email: user.email, hd: 'example.test', email_verified: true,
+            nonce: google.searchParams.get('nonce')
+        }, privateKey, {
+            algorithm: 'RS256', keyid: jwk.kid, issuer: 'https://accounts.google.com',
+            audience: process.env.GOOGLE_CLIENT_ID, expiresIn: 60
+        });
+        globalThis.fetch = async endpoint => {
+            if (endpoint === 'https://oauth2.googleapis.com/token') return Response.json({ id_token: idToken });
+            assert.equal(endpoint, 'https://www.googleapis.com/oauth2/v3/certs');
+            return Response.json({ keys: [jwk] });
+        };
+        try {
+            const query = new URLSearchParams({ state: google.searchParams.get('state'), code: 'code-for-test' });
+            return await fetchLocal(`${origin}/api/auth/google/callback?${query}`, { redirect: 'manual', headers: { Cookie: flowCookie } });
+        } finally {
+            globalThis.fetch = fetchLocal;
+        }
+    }
+
+    const noticeUrl = `${origin}/api/auth/blocked-login`;
+    async function loginBlockDetails(user) {
+        const callback = await googleLogin(user);
+        assert.equal(callback.headers.get('location'), '/login?error=blocked');
+        const cookies = callback.headers.getSetCookie();
+        assert.ok(cookies.some(cookie => cookie.startsWith('authcookie=;')));
+        assert.ok(cookies.every(cookie => !cookie.startsWith('authcookie=') || cookie.startsWith('authcookie=;')));
+        const notice = cookies.find(cookie => cookie.startsWith('blocked_login='));
+        assert.match(notice, /Max-Age=120; Path=\/api\/auth\/blocked-login; .*HttpOnly; SameSite=Strict/);
+        const cookie = notice.split(';')[0];
+        const noticeToken = cookie.slice('blocked_login='.length);
+        assert.deepEqual(Object.keys(jwt.decode(noticeToken)).sort(), ['aud', 'exp', 'iat', 'iss', 'jti', 'sub']);
+        const response = await fetch(noticeUrl, { headers: { Cookie: cookie } });
+        assert.equal(response.headers.get('cache-control'), 'no-store');
+        assert.match(response.headers.get('set-cookie'), /^blocked_login=;.*SameSite=Strict/);
+        const replay = await fetch(noticeUrl, { headers: { Cookie: cookie } });
+        assert.deepEqual(await replay.json(), { bloqueio: null });
+        assert.equal((await fetch(`${origin}/api/profile`, { headers: { Cookie: `authcookie=${noticeToken}` } })).status, 401);
+        return response.json();
+    }
     assert.equal((await request('', null)).status, 401);
     assert.equal((await request('', student)).status, 403);
     const listed = await request('?limit=2', tech);
@@ -74,9 +131,19 @@ try {
     assert.equal(blocked.status_conta, false);
     assert.equal(blocked.session_version, before.session_version + 1);
     assert.throws(() => assertAccountIsActive(blocked), /bloqueada/);
+    assert.deepEqual(await loginBlockDetails(student), {
+        bloqueio: { manual: true, motivo: 'Dano registrado na devolução', ate: null }
+    });
+    for (const cookie of ['', 'blocked_login=invalid', `blocked_login=${token(student)}`]) {
+        const response = await fetch(`${noticeUrl}?id_usuario=${student.id_usuario}`, { headers: { Cookie: cookie } });
+        assert.deepEqual(await response.json(), { bloqueio: null });
+    }
     await updateManagedUser(firstAdmin.id_usuario, student.id_usuario, { active: true, reason: 'Pendência resolvida' });
     assert.equal((await request('', student)).status, 403, 'Sessão anterior ao bloqueio continua revogada após liberação');
     assert.match((await (await request('', student)).json()).message, /sessão foi encerrada/);
+    const unblockedLogin = await googleLogin(student);
+    assert.equal(unblockedLogin.headers.get('location'), '/');
+    assert.ok(unblockedLogin.headers.getSetCookie().some(cookie => cookie.startsWith('authcookie=')));
     const [{ today, due, expected }] = await db`SELECT current_date::text AS today, (current_date - 3)::text AS due, (current_date + 3)::text AS expected`;
     const createOrder = async user => (await db`INSERT INTO pedido (id_usuario, id_status) VALUES (${user.id_usuario}, (SELECT id_status FROM status_pedido WHERE descricao_status = 'Retirado')) RETURNING id_pedido`)[0].id_pedido;
     const orderId = await createOrder(student);
@@ -88,6 +155,10 @@ try {
     assert.equal(automatic.status_conta, true, 'Penalidade automática não altera bloqueio manual');
     assert.equal(automatic.bloqueio_automatico_ativo, true);
     assert.throws(() => assertAccountIsActive(automatic), /bloqueada/);
+    assert.deepEqual(await loginBlockDetails(student), { bloqueio: { manual: false, motivo: null, ate: expected } });
+    await updateManagedUser(firstAdmin.id_usuario, student.id_usuario, { active: false, reason: 'Conferência do material' });
+    assert.deepEqual(await loginBlockDetails(student), { bloqueio: { manual: true, motivo: 'Conferência do material', ate: expected } });
+    await updateManagedUser(firstAdmin.id_usuario, student.id_usuario, { active: true, reason: 'Conferência concluída' });
     const secondOrder = await createOrder(student);
     const thirdOrder = await createOrder(student);
     await Promise.all([secondOrder, thirdOrder].map(id => db.begin(tx => applyLateReturnPenalty(tx, { userId: student.id_usuario, orderId: id, dueDate: due, actorId: tech.id_usuario }))));
@@ -140,7 +211,7 @@ try {
     assert.equal(concurrent.filter(result => result.status === 'fulfilled').length, 1);
     assert.equal((await db`SELECT count(*)::int AS n FROM usuario WHERE nivel_acesso = 2 AND status_conta`)[0].n, 1);
     assert.ok((await db`SELECT count(*)::int AS n FROM log_auditoria WHERE acao = 'usuario:alterar'`)[0].n >= 4);
-    console.log('OK: gestão paginada, permissões, privacidade, histórico, revogação, auditoria, penalidades idempotentes/concorrentes e proteção do último administrador.');
+    console.log('OK: gestão de usuários, privacidade, motivos de bloqueio no login Google, revogação, auditoria e penalidades.');
 } finally {
     if (server) await new Promise(resolve => server.close(resolve));
     if (db) await db.end({ timeout: 2 });

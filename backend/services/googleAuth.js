@@ -1,6 +1,6 @@
 import { createHash, createPublicKey, randomBytes } from 'node:crypto';
 import jwt from 'jsonwebtoken';
-import { getSessionSecret } from './sessionAuth.js';
+import { clearBlockedLoginCookie, clearSessionCookie, getSessionSecret } from './sessionAuth.js';
 import { getGoogleConfig } from '../config.js';
 
 const COOKIE = 'google_login';
@@ -45,6 +45,8 @@ export function startGoogleLogin(res) {
     const verifier = randomBytes(32).toString('base64url');
     const flow = jwt.sign({ state, nonce, verifier }, getSessionSecret(), { algorithm: 'HS256', expiresIn: '10m', audience: 'google-login', issuer: 'chip-ppi' });
     res.cookie(COOKIE, flow, { ...cookieOptions(), maxAge: 600_000 });
+    clearSessionCookie(res);
+    clearBlockedLoginCookie(res);
     const params = new URLSearchParams({
         client_id: clientId, redirect_uri: redirectUri, response_type: 'code', scope: 'openid email profile',
         state, nonce, prompt: 'select_account',
