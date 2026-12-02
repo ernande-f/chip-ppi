@@ -68,15 +68,30 @@
                     </div>
                 </div>
 
-                <div class="form-row align-end">
-                    <div class="form-group">
-                        <label for="cor">Cor (opcional):</label>
-                        <input type="text" id="cor" name="cor" maxlength="20" placeholder="Ex: Azul, Preto...">
+                <div class="photo-row-group">
+                    <div class="form-row align-end">
+                        <div class="form-group">
+                            <label for="cor">Cor (opcional):</label>
+                            <input type="text" id="cor" name="cor" maxlength="20" placeholder="Ex: Azul, Preto...">
+                        </div>
+                        <div class="form-group">
+                            <label for="foto">Foto (obrigatória, otimizada até 2 MB):</label>
+                            <input type="file" id="foto" name="foto" accept="image/*" required aria-describedby="fotoStatus">
+                        </div>
                     </div>
-                    <div class="form-group">
-                        <label for="foto">Foto (obrigatória, até 2 MB):</label>
-                        <input type="file" id="foto" name="foto" accept="image/*" required>
-                    </div>
+
+                    <p id="fotoStatus" class="photo-status" role="status" aria-live="polite"></p>
+
+                    <figure id="fotoPreviewContainer" class="photo-preview-card" hidden>
+                        <div class="photo-preview-frame">
+                            <img id="fotoPreview" class="photo-preview-img" alt="Pré-visualização da foto do item">
+                        </div>
+                        <figcaption class="photo-preview-meta">
+                            <strong class="photo-preview-title">Pré-visualização da foto</strong>
+                            <span id="fotoPreviewName" class="photo-preview-filename"></span>
+                            <button type="button" id="btnRemoverFoto" class="btn-remove-photo">Remover foto</button>
+                        </figcaption>
+                    </figure>
                 </div>
 
                 <p class="disclaimer">
