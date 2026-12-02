@@ -101,8 +101,17 @@
             <div class="ongoing-grid" id="activeOrders" aria-live="polite"></div>
         </section>
 
-        <section class="history-section">
-            <h2 class="section-title-black">Histórico de pedidos</h2>
+        <details class="history-section" open>
+            <summary><h2 class="section-title-black">Histórico de pedidos</h2></summary>
+            <label class="student-history-period" for="studentHistoryPeriod">Data da solicitação
+                <select id="studentHistoryPeriod">
+                    <option value="all">Todo o período</option>
+                    <option value="1">Hoje</option>
+                    <option value="7">Últimos 7 dias</option>
+                    <option value="30" selected>Últimos 30 dias</option>
+                    <option value="90">Últimos 90 dias</option>
+                </select>
+            </label>
             <div class="history-tabs" id="historyTabs" role="group" aria-label="Filtrar histórico por status">
                 <button type="button" class="tab active" data-filter="all" aria-pressed="true">Todos</button>
                 <button type="button" class="tab" data-filter="Devolvido" aria-pressed="false">Devolvidos</button>
@@ -111,7 +120,7 @@
                 <button type="button" class="tab" data-filter="Expirado" aria-pressed="false">Expirados</button>
             </div>
             <div class="history-container history-grid" id="orderHistory" aria-live="polite"></div>
-        </section>
+        </details>
 
         <div id="modalTermos" data-terms-version="3" class="modal-overlay" role="dialog" aria-modal="true" aria-labelledby="modalTermosTitle">
             <div class="modal-content modal-terms-content">
@@ -125,70 +134,46 @@
                 <hr class="modal-divider">
 
                 <div class="modal-terms-scrollable" tabindex="0" role="region" aria-label="Condições do empréstimo">
-                    <div class="terms-intro-card">
-                        <i class="fa-solid fa-file-shield terms-intro-icon"></i>
-                        <p class="terms-intro-text">
-                            Ao solicitar o empréstimo de um item de hardware, o(a) aluno(a) declara estar ciente das condições abaixo e assume a responsabilidade pelo item durante todo o período em que estiver sob sua posse.
-                        </p>
-                    </div>
+                    <p class="terms-intro-text">
+                        Ao solicitar o empréstimo de um item de hardware, o(a) aluno(a) declara estar ciente das condições abaixo e assume a responsabilidade pelo item durante todo o período em que estiver sob sua posse.
+                    </p>
 
-                    <div class="terms-list">
-                        <article class="term-card">
-                            <div class="term-number">1</div>
-                            <div class="term-content">
-                                <h3 class="term-heading">Finalidade exclusivamente acadêmica</h3>
-                                <p class="term-text">O item emprestado deverá ser utilizado exclusivamente para fins acadêmicos, relacionados às atividades, aulas, projetos ou trabalhos da instituição.</p>
-                            </div>
-                        </article>
+                    <ol class="terms-list">
+                        <li>
+                            <h3 class="term-heading">Finalidade exclusivamente acadêmica</h3>
+                            <p class="term-text">O item emprestado deverá ser utilizado exclusivamente para fins acadêmicos, relacionados às atividades, aulas, projetos ou trabalhos da instituição.</p>
+                        </li>
 
-                        <article class="term-card">
-                            <div class="term-number">2</div>
-                            <div class="term-content">
-                                <h3 class="term-heading">Cuidado, manuseio e conservação</h3>
-                                <p class="term-text">O(a) aluno(a) compromete-se a manusear o equipamento com cuidado, evitando quedas, impactos, contato com líquidos, alterações indevidas ou qualquer outra ação que possa causar danos ao componente.</p>
-                            </div>
-                        </article>
+                        <li>
+                            <h3 class="term-heading">Cuidado, manuseio e conservação</h3>
+                            <p class="term-text">O(a) aluno(a) compromete-se a manusear o equipamento com cuidado, evitando quedas, impactos, contato com líquidos, alterações indevidas ou qualquer outra ação que possa causar danos ao componente.</p>
+                        </li>
 
-                        <article class="term-card">
-                            <div class="term-number">3</div>
-                            <div class="term-content">
-                                <h3 class="term-heading">Condições e acessórios de devolução</h3>
-                                <p class="term-text">O item deverá ser devolvido nas mesmas condições em que foi retirado, acompanhado de todos os componentes e acessórios fornecidos no momento do empréstimo. Na devolução, serão registradas as quantidades recebidas, as unidades danificadas e as ocorrências informadas. Somente unidades recebidas em condições de uso voltam ao estoque disponível. Enquanto faltarem unidades, o pedido permanece com o status Retirado.</p>
-                            </div>
-                        </article>
+                        <li>
+                            <h3 class="term-heading">Condições e acessórios de devolução</h3>
+                            <p class="term-text">O item deverá ser devolvido nas mesmas condições em que foi retirado, acompanhado de todos os componentes e acessórios fornecidos no momento do empréstimo. Na devolução, serão registradas as quantidades recebidas, as unidades danificadas e as ocorrências informadas. Somente unidades recebidas em condições de uso voltam ao estoque disponível. Enquanto faltarem unidades, o pedido permanece com o status Retirado.</p>
+                        </li>
 
-                        <article class="term-card">
-                            <div class="term-number">4</div>
-                            <div class="term-content">
-                                <h3 class="term-heading">Guarda pessoal e não transferência</h3>
-                                <p class="term-text">O(a) aluno(a) é responsável pela guarda e conservação do item durante todo o período do empréstimo, não devendo transferi-lo a terceiros sem autorização do responsável pelo laboratório.</p>
-                            </div>
-                        </article>
+                        <li>
+                            <h3 class="term-heading">Guarda pessoal e não transferência</h3>
+                            <p class="term-text">O(a) aluno(a) é responsável pela guarda e conservação do item durante todo o período do empréstimo, não devendo transferi-lo a terceiros sem autorização do responsável pelo laboratório.</p>
+                        </li>
 
-                        <article class="term-card">
-                            <div class="term-number">5</div>
-                            <div class="term-content">
-                                <h3 class="term-heading">Comunicação e responsabilidade por danos ou perdas</h3>
-                                <p class="term-text">Em caso de perda, dano decorrente de mau uso ou não devolução do item, o(a) aluno(a) deverá comunicar o responsável pelo laboratório e poderá ser responsabilizado conforme as normas da instituição.</p>
-                            </div>
-                        </article>
+                        <li>
+                            <h3 class="term-heading">Comunicação e responsabilidade por danos ou perdas</h3>
+                            <p class="term-text">Em caso de perda, dano decorrente de mau uso ou não devolução do item, o(a) aluno(a) deverá comunicar o responsável pelo laboratório e poderá ser responsabilizado conforme as normas da instituição.</p>
+                        </li>
 
-                        <article class="term-card">
-                            <div class="term-number">6</div>
-                            <div class="term-content">
-                                <h3 class="term-heading">Pontualidade e renovação de prazo</h3>
-                                <p class="term-text">Após a aprovação, o prazo para retirada é de 10 dias corridos, até a data limite informada no pedido. Sem retirada nesse prazo, o pedido expira automaticamente e os itens voltam ao estoque. A duração escolhida, de 1 a 15 dias, começa na retirada efetiva. O prazo de devolução deverá ser respeitado; para permanecer com os itens por mais tempo, é necessário solicitar renovação.</p>
-                            </div>
-                        </article>
+                        <li>
+                            <h3 class="term-heading">Pontualidade e renovação de prazo</h3>
+                            <p class="term-text">Após a aprovação, o prazo para retirada é de 10 dias corridos, até a data limite informada no pedido. Sem retirada nesse prazo, o pedido expira automaticamente e os itens voltam ao estoque. A duração escolhida, de 1 a 15 dias, começa na retirada efetiva. O prazo de devolução deverá ser respeitado; para permanecer com os itens por mais tempo, é necessário solicitar renovação.</p>
+                        </li>
 
-                        <article class="term-card">
-                            <div class="term-number">7</div>
-                            <div class="term-content">
-                                <h3 class="term-heading">Declaração de ciência e concordância</h3>
-                                <p class="term-text">O(a) aluno(a) declara que leu e compreendeu este termo antes de realizar a solicitação do empréstimo, estando ciente de suas responsabilidades.</p>
-                            </div>
-                        </article>
-                    </div>
+                        <li>
+                            <h3 class="term-heading">Declaração de ciência e concordância</h3>
+                            <p class="term-text">O(a) aluno(a) declara que leu e compreendeu este termo antes de realizar a solicitação do empréstimo, estando ciente de suas responsabilidades.</p>
+                        </li>
+                    </ol>
                 </div>
 
                 <div class="modal-terms-actions">

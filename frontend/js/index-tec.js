@@ -43,6 +43,7 @@ function createItemCard(product, onEdit) {
 
     const editButton = createElement('button', 'btn-edit-item', 'Alterar');
     editButton.type = 'button';
+    editButton.dataset.productId = product.id_produto;
     editButton.addEventListener('click', () => onEdit(product.id_produto, editButton));
     details.appendChild(editButton);
     card.append(visual, details);
@@ -70,7 +71,6 @@ document.addEventListener('DOMContentLoaded', async () => {
     const imageInput = document.getElementById('fileInput');
     const archiveInput = document.getElementById('archiveItem');
     let categories = [];
-    let products = [];
     let activeCategories = [];
     let selectedPhoto = null;
     let debounce;
@@ -97,14 +97,25 @@ document.addEventListener('DOMContentLoaded', async () => {
         }
     }, { rootMargin: '200px' });
 
-    function closeModal() {
+    function closeModal({ restoreFocus = true } = {}) {
         modal.style.display = 'none';
         document.body.style.overflow = previousOverflow;
         form.reset();
         activeCategories = [];
         selectedPhoto = null;
         categoryTags.replaceChildren();
-        if (modalTrigger?.isConnected) modalTrigger.focus({ preventScroll: true });
+        if (restoreFocus) {
+            if (modalTrigger?.isConnected) modalTrigger.focus({ preventScroll: true });
+            else searchInput?.focus({ preventScroll: true });
+        }
+    }
+
+    function restoreGridFocus(productId) {
+        const target = [...grid.querySelectorAll('.btn-edit-item')]
+            .find((button) => button.dataset.productId === String(productId))
+            || (modalTrigger?.isConnected ? modalTrigger : null)
+            || searchInput;
+        target?.focus({ preventScroll: true });
     }
 
     function renderCategoryTags() {
@@ -133,23 +144,6 @@ document.addEventListener('DOMContentLoaded', async () => {
         categoryInput.value = '';
     }
 
-    function renderProducts() {
-        const status = statusFilter.value;
-        const visible = status ? products.filter((product) => product.status_produto === status) : products;
-        grid.replaceChildren();
-
-        if (visible.length === 0 && !hasMore) {
-            grid.appendChild(createElement('p', 'catalog-empty', 'Nenhum item encontrado.'));
-            return;
-        }
-
-        visible.forEach((product) => grid.appendChild(createItemCard(product, openEditModal)));
-
-        if (hasMore) {
-            grid.appendChild(sentinel);
-        }
-    }
-
     async function loadProducts(reset = true) {
         if (isLoading) {
             if (reset) reloadRequested = true;
@@ -167,7 +161,6 @@ document.addEventListener('DOMContentLoaded', async () => {
         if (reset) {
             currentPage = 1;
             hasMore = true;
-            products = [];
             grid.replaceChildren();
         }
 
@@ -186,16 +179,13 @@ document.addEventListener('DOMContentLoaded', async () => {
 
             sentinel.remove();
 
-            if (reset) {
-                products = [...newProducts];
-            } else {
-                products.push(...newProducts);
-            }
-
             hasMore = newProducts.hasMore ?? (newProducts.length === PAGE_LIMIT);
             currentPage++;
 
-            renderProducts();
+            const visible = status ? newProducts.filter(product => product.status_produto === status) : newProducts;
+            grid.append(...visible.map(product => createItemCard(product, openEditModal)));
+            if (hasMore) grid.append(sentinel);
+            else if (!grid.childElementCount) grid.append(createElement('p', 'catalog-empty', 'Nenhum item encontrado.'));
         } catch (error) {
             if (changed()) return;
             console.error('Erro ao carregar itens:', error);
@@ -269,6 +259,8 @@ document.addEventListener('DOMContentLoaded', async () => {
         }
     });
 
+    const deleteButton = document.getElementById('deleteItemButton');
+
     form.addEventListener('submit', async (event) => {
         event.preventDefault();
         if (activeCategories.length === 0) {
@@ -276,12 +268,14 @@ document.addEventListener('DOMContentLoaded', async () => {
             return;
         }
 
+        const productId = document.getElementById('editProductId').value;
         const submit = form.querySelector('[type="submit"]');
         submit.disabled = true;
+        deleteButton.disabled = true;
         submit.textContent = 'Salvando…';
 
         try {
-            await updateProduto(document.getElementById('editProductId').value, {
+            await updateProduto(productId, {
                 nome: document.getElementById('editName').value,
                 descricao_produto: document.getElementById('editDescription').value,
                 estoque_total: document.getElementById('editStock').value,
@@ -290,30 +284,39 @@ document.addEventListener('DOMContentLoaded', async () => {
                 archived: archiveInput.checked,
                 ...(selectedPhoto ? { foto_produto: selectedPhoto } : {})
             });
-            closeModal();
+            closeModal({ restoreFocus: false });
             await loadProducts();
+            restoreGridFocus(productId);
         } catch (error) {
             alert(error.message || 'Não foi possível atualizar o item.');
         } finally {
             submit.disabled = false;
+            deleteButton.disabled = false;
             submit.textContent = 'Salvar alterações';
         }
     });
 
-    document.getElementById('deleteItemButton').addEventListener('click', async () => {
+    deleteButton.addEventListener('click', async () => {
         const id = document.getElementById('editProductId').value;
         if (!window.confirm('Arquivar este item? Ele ficará oculto no catálogo público e seu histórico será preservado.')) return;
 
+        const submit = form.querySelector('[type="submit"]');
+        deleteButton.disabled = true;
+        submit.disabled = true;
         try {
             await deleteProduto(id);
-            closeModal();
+            closeModal({ restoreFocus: false });
             await loadProducts();
+            restoreGridFocus(id);
         } catch (error) {
             alert(error.message || 'Não foi possível arquivar o item.');
+        } finally {
+            deleteButton.disabled = false;
+            submit.disabled = false;
         }
     });
 
-    document.getElementById('closeEditModal').addEventListener('click', closeModal);
+    document.getElementById('closeEditModal').addEventListener('click', () => closeModal());
     modal.addEventListener('keydown', (event) => {
         if (event.key === 'Escape') {
             event.preventDefault();

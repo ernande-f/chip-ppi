@@ -13,7 +13,7 @@ app.get('/api/session', (_req, res) => res.json({ user: { email: 'admin@example.
 app.get('/api/notificacoes', (_req, res) => res.json({ notificacoes: [], nao_lidas: 0 }));
 app.get('/api/gestao/usuarios', (_req, res) => res.json({ usuarios: [user], page: 1, totalPages: 2, total: 21 }));
 app.get('/api/gestao/usuarios/2/pedidos', (_req, res) => res.json({ usuario: user, pedidos: [
-    { id_pedido: 12, status: 'Retirado', data_pedido: '2026-10-20', data_retirada: '2026-10-21', data_prevista_devolucao: '2026-10-23', itens: [
+    { id_pedido: 12, status: 'Retirado', data_pedido: '2020-10-20', data_retirada: '2026-10-21', data_prevista_devolucao: '2026-10-23', itens: [
         { nome: '<b>Arduino</b>', qnt_solicitada: 3, qnt_devolvida: 1, qnt_danificada: 1 }
     ] }
 ] }));
@@ -39,8 +39,11 @@ try {
         await page.setViewportSize({ width, height: 800 });
         await page.goto(`${base}/pages/usuarios.html`);
         await page.getByRole('button', { name: /^Ver conta e pedidos de/ }).click();
-        await page.locator('#userHistorySummary').getByText('1 pedido(s).', { exact: false }).waitFor();
+        await page.locator('#userHistorySummary').getByText('Nenhum pedido no período selecionado.', { exact: true }).waitFor();
+        assert.equal(await page.locator('#userHistoryPeriod').inputValue(), '30');
         assert.equal(await page.locator('#userDetailTitle').evaluate(node => node === document.activeElement), true);
+        await page.locator('#userHistoryPeriod').selectOption('all');
+        await page.locator('#userHistorySummary').getByText('1 pedido(s).', { exact: false }).waitFor();
         assert.equal(await page.locator('#userDetail img').count(), 0, 'HTML da API é tratado como texto');
         await page.locator('.management-order summary').click();
         assert.match(await page.locator('#userHistory').innerText(), /<b>Arduino<\/b>: 3 solicitada\(s\), 1 recebida\(s\), 1 danificada\(s\)/);
@@ -65,6 +68,7 @@ try {
     level = 1;
     await page.reload();
     await page.getByRole('button', { name: /^Ver conta e pedidos de/ }).click();
+    await page.locator('#userHistoryPeriod').selectOption('all');
     await page.locator('#userHistorySummary').getByText('1 pedido(s).', { exact: false }).waitFor();
     assert.equal(await page.locator('#userEdit').isVisible(), false, 'Técnicos consultam sem controles de edição');
     assert.deepEqual(errors, []);

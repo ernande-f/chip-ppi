@@ -24,13 +24,16 @@
             <button id="readAll" type="button">Marcar todas como lidas</button>
         </div>
         <p id="notificationStatus" role="status">Carregando notificações…</p>
-        <section id="notificationsList" aria-label="Suas notificações" aria-busy="true"></section>
+        <details id="emailStatus" hidden>
+            <summary>Envio de e-mails</summary>
+            <div id="emailDelivery"></div>
+        </details>
         <nav class="notification-controls" aria-label="Paginação das notificações">
             <button id="previousPage" type="button" disabled>Anterior</button>
             <span id="notificationPage"></span>
             <button id="nextPage" type="button" disabled>Próxima</button>
         </nav>
-        <section id="emailStatus" hidden aria-label="Configuração de envio de e-mails"></section>
+        <section id="notificationsList" aria-label="Suas notificações" aria-busy="true"></section>
     </main>
     <script type="module" src="/js/header-avatar.js"></script>
     <script type="module" src="/js/notifications.js"></script>

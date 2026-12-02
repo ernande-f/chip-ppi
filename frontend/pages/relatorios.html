@@ -39,12 +39,17 @@
                 <div class="report-toolbar">
                     <p id="reportPeriod"></p>
                     <div class="report-actions">
+                        <button class="report-button report-secondary" id="reportToggleTables" type="button" hidden>Recolher tabelas</button>
                         <button class="report-button report-secondary" id="reportExport" type="button">Exportar CSV (Excel)</button>
                         <button class="report-button report-secondary" id="reportPrint" type="button">Imprimir / Salvar PDF</button>
                     </div>
                 </div>
+                <nav class="report-jump-links" aria-label="Seções do relatório">
+                    <a href="#reportUsageHeading">Uso do acervo</a>
+                    <a href="#reportOrdersHeading">Estatísticas dos pedidos</a>
+                </nav>
                 <section class="report-section" aria-labelledby="reportUsageHeading">
-                    <h2 id="reportUsageHeading">Estatísticas de uso do acervo</h2>
+                    <h2 id="reportUsageHeading" tabindex="-1">Estatísticas de uso do acervo</h2>
                     <p class="report-note">Empréstimos contam pela data da retirada efetiva, inclusive quando o pedido foi solicitado antes do período. Reservas, cancelamentos e pedidos negados não contam como empréstimos.</p>
                     <dl class="report-metrics report-usage-metrics" id="reportUsageMetrics"></dl>
                 </section>
@@ -59,7 +64,7 @@
                     <section class="report-section"><h2>Itens menos emprestados</h2><p class="report-note">Itens com retirada no período, da menor para a maior quantidade de unidades emprestadas, incluindo os arquivados depois. Os que não tiveram retirada aparecem em “Itens sem empréstimos”.</p><div class="report-table-wrap" tabindex="0" role="region" aria-label="Itens menos emprestados"><table><thead><tr><th scope="col">Item</th><th scope="col">Unidades emprestadas</th><th scope="col">Empréstimos</th></tr></thead><tbody id="reportLeastBorrowedItems"></tbody></table></div></section>
                 </div>
                 <section class="report-section" aria-labelledby="reportOrdersHeading">
-                    <h2 id="reportOrdersHeading">Estatísticas dos pedidos</h2>
+                    <h2 id="reportOrdersHeading" tabindex="-1">Estatísticas dos pedidos</h2>
                     <p class="report-note">Consideram a data da solicitação e a situação selecionada. As situações e quantidades recebidas refletem o estado atual desses pedidos, incluindo os do histórico.</p>
                     <dl class="report-metrics" id="reportMetrics"></dl>
                 </section>

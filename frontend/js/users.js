@@ -1,4 +1,6 @@
 import { getSession } from './api.js';
+import { createListPager } from './list-pager.js';
+import { filterHistoryPeriod } from './order-history.js';
 
 const $ = id => document.getElementById(id);
 const role = level => ['Solicitante', 'Técnico', 'Administrador'][level] || 'Solicitante';
@@ -25,11 +27,48 @@ function statusText(user) {
     return 'Conta liberada';
 }
 
+function createHistoryOrder(order) {
+    const details = document.createElement('details');
+    details.className = 'management-order';
+    const summary = document.createElement('summary');
+    summary.textContent = `Pedido #${order.id_pedido} · ${order.status} · ${date(order.data_pedido)}`;
+    const list = document.createElement('ul');
+    for (const item of order.itens || []) {
+        const li = document.createElement('li');
+        li.textContent = `${item.nome}: ${item.qnt_solicitada} solicitada(s), ${item.qnt_devolvida || 0} recebida(s), ${item.qnt_danificada || 0} danificada(s).`;
+        list.append(li);
+    }
+    details.append(summary, paragraph(`Retirada: ${date(order.data_retirada)} · Devolução prevista: ${date(order.data_prevista_devolucao)} · Devolução: ${date(order.data_devolucao)}`), list);
+    if (order.justificativa) details.append(paragraph(`Justificativa: ${order.justificativa}`));
+    if (order.motivo_recusa) details.append(paragraph(`Motivo: ${order.motivo_recusa}`));
+    return details;
+}
+
+const history = $('userHistory');
+const historyPeriod = $('userHistoryPeriod');
+let userOrders = [];
+const historyPager = createListPager('Páginas do histórico do usuário', 12, page => {
+    history.replaceChildren(...page.map(createHistoryOrder));
+}, 24);
+history.before(historyPager.controls);
+
+function renderUserHistory() {
+    const orders = filterHistoryPeriod(userOrders, historyPeriod.value);
+    $('userHistorySummary').textContent = orders.length ? `${orders.length} pedido(s). Abra um pedido para ver os itens.`
+        : userOrders.length ? 'Nenhum pedido no período selecionado.' : 'Este usuário ainda não realizou pedidos.';
+    historyPager.setItems(orders, 0);
+}
+
 async function loadUsers() {
     const currentRequest = ++listRequest;
+    const active = document.activeElement;
+    const prevBtn = $('previousUsers');
+    const nextBtn = $('nextUsers');
+    const wasPrevDisabled = prevBtn.disabled;
+    const wasNextDisabled = nextBtn.disabled;
     $('usersMessage').textContent = 'Carregando usuários…';
-    $('previousUsers').disabled = true;
-    $('nextUsers').disabled = true;
+    prevBtn.disabled = true;
+    nextBtn.disabled = true;
     try {
         const data = await request(`/api/gestao/usuarios?search=${encodeURIComponent($('userQuery').value.trim())}&page=${page}`);
         if (currentRequest !== listRequest) return;
@@ -37,8 +76,8 @@ async function loadUsers() {
         totalPages = data.totalPages;
         $('usersMessage').textContent = `${data.total} usuário(s) encontrado(s).`;
         $('usersPage').textContent = totalPages ? `${page} de ${totalPages}` : 'Nenhum resultado';
-        $('previousUsers').disabled = page <= 1;
-        $('nextUsers').disabled = page >= totalPages;
+        prevBtn.disabled = page <= 1;
+        nextBtn.disabled = page >= totalPages;
         $('usersList').replaceChildren(...users.map(user => {
             const li = document.createElement('li');
             li.className = 'management-user';
@@ -53,11 +92,31 @@ async function loadUsers() {
             li.append(heading, paragraph(user.email, 'management-email'), paragraph(role(user.nivel_acesso)), paragraph(statusText(user)), button);
             return li;
         }));
-    } catch (error) { if (currentRequest === listRequest) $('usersMessage').textContent = error.message; }
+    } catch (error) {
+        if (currentRequest === listRequest) {
+            $('usersMessage').textContent = error.message;
+            prevBtn.disabled = wasPrevDisabled;
+            nextBtn.disabled = wasNextDisabled;
+        }
+    } finally {
+        if (currentRequest === listRequest && (active === prevBtn || active === nextBtn) && [active, document.body].includes(document.activeElement)) {
+            if (!active.disabled) {
+                active.focus();
+            } else {
+                const sibling = active === prevBtn ? nextBtn : prevBtn;
+                if (!sibling.disabled) sibling.focus();
+                else {
+                    $('usersMessage').tabIndex = -1;
+                    $('usersMessage').focus();
+                }
+            }
+        }
+    }
 }
 
 async function showUser(id, { focus = true } = {}) {
     const currentRequest = ++detailRequest;
+    if (selectedId !== String(id)) historyPeriod.value = historyPeriod.querySelector('option[selected]').value;
     selectedId = String(id);
     selectedUser = null;
     $('editUserMessage').textContent = '';
@@ -65,7 +124,9 @@ async function showUser(id, { focus = true } = {}) {
     $('userDetailTitle').textContent = 'Carregando conta…';
     $('userEdit').hidden = true;
     for (const id of ['detailEmail', 'detailStatus', 'detailPenalty', 'userHistorySummary']) $(id).textContent = '';
-    $('userHistory').replaceChildren();
+    historyPeriod.disabled = true;
+    userOrders = [];
+    historyPager.setItems([], 0);
     try {
         const { usuario, pedidos } = await request(`/api/gestao/usuarios/${id}/pedidos`);
         if (currentRequest !== detailRequest) return;
@@ -82,23 +143,9 @@ async function showUser(id, { focus = true } = {}) {
         $('editUserActive').disabled = usuario.nivel_acesso === 2;
         $('editUserReason').value = '';
         $('clearUserPenalty').hidden = !usuario.bloqueio_automatico_ativo;
-        $('userHistorySummary').textContent = pedidos.length ? `${pedidos.length} pedido(s). Abra um pedido para ver os itens.` : 'Este usuário ainda não realizou pedidos.';
-        $('userHistory').replaceChildren(...pedidos.map(order => {
-            const details = document.createElement('details');
-            details.className = 'management-order';
-            const summary = document.createElement('summary');
-            summary.textContent = `Pedido #${order.id_pedido} · ${order.status} · ${date(order.data_pedido)}`;
-            const list = document.createElement('ul');
-            for (const item of order.itens || []) {
-                const li = document.createElement('li');
-                li.textContent = `${item.nome}: ${item.qnt_solicitada} solicitada(s), ${item.qnt_devolvida || 0} recebida(s), ${item.qnt_danificada || 0} danificada(s).`;
-                list.append(li);
-            }
-            details.append(summary, paragraph(`Retirada: ${date(order.data_retirada)} · Devolução prevista: ${date(order.data_prevista_devolucao)} · Devolução: ${date(order.data_devolucao)}`), list);
-            if (order.justificativa) details.append(paragraph(`Justificativa: ${order.justificativa}`));
-            if (order.motivo_recusa) details.append(paragraph(`Motivo: ${order.motivo_recusa}`));
-            return details;
-        }));
+        userOrders = pedidos;
+        historyPeriod.disabled = false;
+        renderUserHistory();
         for (const [index, li] of [...$('usersList').children].entries()) li.setAttribute('aria-current', String(String(users[index].id_usuario) === selectedId));
         if (focus) $('userDetailTitle').focus();
     } catch (error) {
@@ -108,6 +155,7 @@ async function showUser(id, { focus = true } = {}) {
 
 async function saveUser(clearAutomaticPenalty = false) {
     if (!selectedUser || !$('userEdit').reportValidity()) return;
+    const targetId = selectedId;
     const input = { name: $('editUserName').value.trim(), accessLevel: Number($('editUserRole').value),
         active: $('editUserActive').value === 'true', reason: $('editUserReason').value.trim(), clearAutomaticPenalty };
     if ((input.accessLevel !== selectedUser.nivel_acesso || input.active !== selectedUser.status_conta || clearAutomaticPenalty || !input.active) && input.reason.length < 3) {
@@ -118,17 +166,24 @@ async function saveUser(clearAutomaticPenalty = false) {
     $('saveUser').disabled = true;
     $('clearUserPenalty').disabled = true;
     try {
-        const { message } = await request(`/api/gestao/usuarios/${selectedId}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(input) });
+        const { message } = await request(`/api/gestao/usuarios/${targetId}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(input) });
         await loadUsers();
-        await showUser(selectedId, { focus: false });
-        $('editUserMessage').textContent = message;
-    } catch (error) { $('editUserMessage').textContent = error.message; }
-    finally { $('saveUser').disabled = false; $('clearUserPenalty').disabled = false; }
+        if (selectedId === targetId) {
+            await showUser(targetId, { focus: false });
+            if (selectedId === targetId) $('editUserMessage').textContent = message;
+        }
+    } catch (error) {
+        if (selectedId === targetId) $('editUserMessage').textContent = error.message;
+    } finally {
+        $('saveUser').disabled = false;
+        $('clearUserPenalty').disabled = false;
+    }
 }
 
 $('userSearch').addEventListener('submit', event => { event.preventDefault(); page = 1; loadUsers(); });
 $('previousUsers').addEventListener('click', () => { if (page > 1) { page--; loadUsers(); } });
 $('nextUsers').addEventListener('click', () => { if (page < totalPages) { page++; loadUsers(); } });
+historyPeriod.addEventListener('change', renderUserHistory);
 $('userEdit').addEventListener('submit', event => { event.preventDefault(); saveUser(); });
 $('clearUserPenalty').addEventListener('click', () => saveUser(true));
 

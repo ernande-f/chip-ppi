@@ -9,6 +9,8 @@ import {
     removeItemCarrinho,
     updateItemCarrinho
 } from './api.js';
+import { createListPager } from './list-pager.js';
+import { filterHistoryPeriod } from './order-history.js';
 
 const FALLBACK_IMAGE = '/assets/electronic_components_1_1774913851066.png';
 const TERMINAL_STATUSES = new Set(['Devolvido', 'Negado', 'Cancelado', 'Expirado']);
@@ -17,9 +19,10 @@ let selectedOrder = null;
 let modalTrigger = null;
 let orderBusy = false;
 let cartBusy = false;
+let cartPager, historyPager;
 
 function showModal(modal) {
-    modalTrigger = document.activeElement;
+    if (modal.style.display !== 'flex') modalTrigger = document.activeElement;
     modal.style.display = 'flex';
     document.body.style.overflow = 'hidden';
     modal.querySelector('button').focus();
@@ -29,7 +32,7 @@ function hideModal(modal) {
     if (modal.style.display !== 'flex') return;
     modal.style.display = 'none';
     document.body.style.overflow = '';
-    modalTrigger?.focus();
+    if (modalTrigger?.isConnected) modalTrigger.focus();
 }
 
 function createElement(tag, className, text) {
@@ -50,18 +53,29 @@ async function loadCart(focus = document.activeElement) {
     const focusedIndex = [...container.children].indexOf(focusedRow);
     const items = await getCarrinho();
     const restoreFocus = focusedRow && [focus, document.body].includes(document.activeElement);
-    container.replaceChildren();
     checkoutButton.disabled = items.length === 0;
+    cartPager.setItems(items);
+    if (restoreFocus) {
+        const row = [...container.children].find(node => node.dataset.productId === focusedRow.dataset.productId)
+            || container.children[Math.min(focusedIndex, container.children.length - 1)];
+        const action = row.querySelector(`[data-cart-action="${focus.dataset.cartAction}"]:not(:disabled)`)
+            || row.querySelector('button:not(:disabled)');
+        if (action) action.focus();
+        else if (!items.length) {
+            row.tabIndex = -1;
+            row.focus();
+        }
+    }
+}
 
+function renderCartItems(items) {
+    const container = document.getElementById('cartItems');
     if (items.length === 0) {
         renderEmpty(container, 'Seu carrinho está vazio. Adicione itens pelo catálogo.');
-        if (restoreFocus) {
-            container.firstElementChild.tabIndex = -1;
-            container.firstElementChild.focus();
-        }
         return;
     }
 
+    container.replaceChildren();
     items.forEach((item) => {
         const row = createElement('div', 'table-row');
         row.dataset.productId = item.id_produto;
@@ -111,13 +125,6 @@ async function loadCart(focus = document.activeElement) {
         row.append(productInfo, actions);
         container.appendChild(row);
     });
-    if (restoreFocus) {
-        const row = [...container.children].find(node => node.dataset.productId === focusedRow.dataset.productId)
-            || container.children[Math.min(focusedIndex, container.children.length - 1)];
-        const action = row.querySelector(`[data-cart-action="${focus.dataset.cartAction}"]:not(:disabled)`)
-            || row.querySelector('button:not(:disabled)');
-        action?.focus();
-    }
 }
 
 async function saveCartChange(focus, save) {
@@ -178,6 +185,7 @@ function getStudentStatusBadge(status) {
 function createOrderCard(order, compact = false) {
     const card = createElement('button', compact ? 'card ongoing-card' : 'card history-card');
     card.type = 'button';
+    card.dataset.orderId = order.id_pedido;
 
     if (compact) {
         const info = createElement('div', 'ongoing-info');
@@ -211,17 +219,17 @@ function createOrderCard(order, compact = false) {
     return card;
 }
 
-function renderOrders(filter = 'all') {
+function renderOrders(resetHistory = false) {
     const activeContainer = document.getElementById('activeOrders');
-    const historyContainer = document.getElementById('orderHistory');
     const activeOrders = orders.filter((order) => !TERMINAL_STATUSES.has(order.status));
+    const filter = document.querySelector('#historyTabs .tab.active').dataset.filter;
+    const period = document.getElementById('studentHistoryPeriod').value;
     const history = orders.filter((order) => TERMINAL_STATUSES.has(order.status));
     const filteredHistory = filter === 'all'
         ? history
         : history.filter((order) => order.status === filter);
 
     activeContainer.replaceChildren();
-    historyContainer.replaceChildren();
 
     if (activeOrders.length === 0) {
         renderEmpty(activeContainer, 'Você não possui pedidos em andamento.');
@@ -229,17 +237,12 @@ function renderOrders(filter = 'all') {
         activeOrders.forEach((order) => activeContainer.appendChild(createOrderCard(order, true)));
     }
 
-    if (filteredHistory.length === 0) {
-        renderEmpty(historyContainer, 'Nenhum pedido encontrado neste histórico.');
-    } else {
-        filteredHistory.forEach((order) => historyContainer.appendChild(createOrderCard(order)));
-    }
+    historyPager.setItems(filterHistoryPeriod(filteredHistory, period), resetHistory ? 0 : -1);
 }
 
 async function loadOrders() {
     orders = await getPedidos();
-    const activeFilter = document.querySelector('#historyTabs .tab.active')?.dataset.filter || 'all';
-    renderOrders(activeFilter);
+    renderOrders();
 }
 
 function closeOrderModal() {
@@ -341,6 +344,7 @@ function openOrderModal(order) {
             date.max = new Date(Date.parse(due) + 15 * 86_400_000).toISOString().slice(0, 10);
             date.value = date.min <= date.max ? date.min : '';
             document.getElementById('renewalJustification').value = '';
+            document.getElementById('renewalFeedback').textContent = '';
             document.getElementById('renewalForm').hidden = false;
             date.focus();
         });
@@ -351,7 +355,8 @@ function openOrderModal(order) {
     repeat.addEventListener('click', async () => {
         if (orderBusy) return;
         orderBusy = true;
-        repeat.disabled = true;
+        const buttons = [...document.querySelectorAll('#studentOrderActions button')];
+        buttons.forEach(button => { button.disabled = true; });
         try {
             const result = await pedirNovamente(order.id_pedido);
             await loadCart();
@@ -362,7 +367,10 @@ function openOrderModal(order) {
             feedback.focus();
         } catch (error) {
             document.getElementById('renewalFeedback').textContent = error.message || 'Não foi possível copiar o pedido.';
-        } finally { orderBusy = false; repeat.disabled = false; }
+        } finally {
+            orderBusy = false;
+            buttons.forEach(button => { if (button.isConnected) button.disabled = false; });
+        }
     });
     actions.appendChild(repeat);
     if (['Pendente', 'Aprovado', 'Em separação', 'Pronto para retirada'].includes(order.status)) {
@@ -376,14 +384,20 @@ function openOrderModal(order) {
 }
 
 async function cancelSelectedOrder() {
-    if (!selectedOrder || !confirm('Deseja cancelar esta solicitação?')) return;
+    if (!selectedOrder || orderBusy || !confirm('Deseja cancelar esta solicitação?')) return;
 
+    orderBusy = true;
+    const buttons = [...document.querySelectorAll('#studentOrderActions button')];
+    buttons.forEach(button => { button.disabled = true; });
     try {
         await cancelPedido(selectedOrder.id_pedido);
         closeOrderModal();
         await loadOrders();
     } catch (error) {
         alert(error.message || 'Não foi possível cancelar o pedido.');
+    } finally {
+        orderBusy = false;
+        buttons.forEach(button => { if (button.isConnected) button.disabled = false; });
     }
 }
 
@@ -398,6 +412,15 @@ function closeTermsModal() {
 }
 
 document.addEventListener('DOMContentLoaded', async () => {
+    const cart = document.getElementById('cartItems');
+    const history = document.getElementById('orderHistory');
+    cartPager = createListPager('Páginas do carrinho', 6, renderCartItems);
+    historyPager = createListPager('Páginas do histórico de pedidos', 12, page => {
+        if (!page.length) renderEmpty(history, 'Nenhum pedido encontrado neste histórico.');
+        else history.replaceChildren(...page.map(order => createOrderCard(order)));
+    }, 24);
+    cart.before(cartPager.controls);
+    history.before(historyPager.controls);
     const checkoutButton = document.getElementById('checkoutButton');
     const modal = document.getElementById('modalPedido');
     const termsModal = document.getElementById('modalTermos');
@@ -453,7 +476,13 @@ document.addEventListener('DOMContentLoaded', async () => {
     });
 
     checkoutButton.addEventListener('click', async () => {
+        if (cartBusy) return;
+        cartBusy = true;
+        const controls = [...cart.querySelectorAll('button')];
+        const disabled = controls.map(button => button.disabled);
+        controls.forEach(button => { button.disabled = true; });
         checkoutButton.disabled = true;
+        cart.setAttribute('aria-busy', 'true');
 
         try {
             const justification = document.getElementById('orderJustification')?.value || null;
@@ -472,13 +501,20 @@ document.addEventListener('DOMContentLoaded', async () => {
             alert('Pedido enviado para aprovação.');
         } catch (error) {
             alert(error.message || 'Não foi possível concluir o pedido.');
-            checkoutButton.disabled = false;
+        } finally {
+            cartBusy = false;
+            cart.setAttribute('aria-busy', 'false');
+            controls.forEach((button, index) => {
+                if (button.isConnected) button.disabled = disabled[index];
+            });
+            checkoutButton.disabled = !cart.querySelector('[data-product-id]');
         }
     });
 
     document.getElementById('closeOrderModal').addEventListener('click', closeOrderModal);
     document.getElementById('cancelRenewal').addEventListener('click', () => {
         document.getElementById('renewalForm').hidden = true;
+        document.getElementById('renewalFeedback').textContent = '';
         document.querySelector('#studentOrderActions button')?.focus();
     });
     document.getElementById('renewalForm').addEventListener('submit', async event => {
@@ -492,6 +528,9 @@ document.addEventListener('DOMContentLoaded', async () => {
                 document.getElementById('renewalDate').value, document.getElementById('renewalJustification').value);
             await loadOrders();
             openOrderModal(updated);
+            if (!modalTrigger?.isConnected) {
+                modalTrigger = document.querySelector(`[data-order-id="${updated.id_pedido}"]`) || modalTrigger;
+            }
             document.getElementById('renewalFeedback').textContent = 'Renovação enviada para análise. O prazo atual continua valendo até a aprovação.';
         } catch (error) {
             document.getElementById('renewalFeedback').textContent = error.message || 'Não foi possível solicitar a renovação.';
@@ -510,8 +549,9 @@ document.addEventListener('DOMContentLoaded', async () => {
         });
         tab.classList.add('active');
         tab.setAttribute('aria-pressed', 'true');
-        renderOrders(tab.dataset.filter);
+        renderOrders(true);
     });
+    document.getElementById('studentHistoryPeriod').addEventListener('change', () => renderOrders(true));
 
     try {
         await Promise.all([loadCart(), loadOrders()]);
