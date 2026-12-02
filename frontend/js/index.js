@@ -143,7 +143,38 @@ function renderRecentOrders(container, orders) {
     });
 }
 
+function setupBackToTop() {
+    const backToTop = document.getElementById('backToTop');
+    if (!backToTop) return;
+
+    const motionQuery = window.matchMedia('(prefers-reduced-motion: reduce)');
+    const updateVisibility = () => {
+        const shouldShow = window.scrollY >= 400;
+        if (backToTop.hidden === shouldShow) {
+            backToTop.hidden = !shouldShow;
+        }
+    };
+
+    updateVisibility();
+    window.addEventListener('scroll', updateVisibility, { passive: true });
+
+    backToTop.addEventListener('click', () => {
+        const topTarget = document.querySelector('h1') || document.querySelector('main');
+        if (topTarget) {
+            if (!topTarget.hasAttribute('tabindex')) {
+                topTarget.setAttribute('tabindex', '-1');
+            }
+            topTarget.focus({ preventScroll: true });
+        }
+        window.scrollTo({
+            top: 0,
+            behavior: motionQuery.matches ? 'auto' : 'smooth'
+        });
+    });
+}
+
 document.addEventListener('DOMContentLoaded', async () => {
+    setupBackToTop();
     const searchInput = document.getElementById('catalogSearch');
     const categorySelect = document.getElementById('catalogCategory');
     const grid = document.getElementById('catalogGrid');
