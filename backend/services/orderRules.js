@@ -187,3 +187,25 @@ export function normalizeReturnNotes(value) {
     }
     return value.trim() || null;
 }
+
+export function normalizeBatchOrderIds(orderIds) {
+    if (!Array.isArray(orderIds) || !orderIds.length || orderIds.length > 100) {
+        throw new OrderValidationError('Informe de 1 a 100 pedidos por lote.');
+    }
+    const ids = new Set();
+    for (let index = 0; index < orderIds.length; index++) {
+        if (!Object.hasOwn(orderIds, index)) {
+            throw new OrderValidationError('Pedido inválido no lote.');
+        }
+        const rawId = orderIds[index];
+        if (typeof rawId !== 'number' && (typeof rawId !== 'string' || !/^\d+$/.test(rawId))) {
+            throw new OrderValidationError('Pedido inválido no lote.');
+        }
+        const id = Number(rawId);
+        if (!Number.isSafeInteger(id) || id < 1) {
+            throw new OrderValidationError('Pedido inválido.');
+        }
+        ids.add(id);
+    }
+    return [...ids];
+}

@@ -235,6 +235,7 @@ body {
 
 .alert-badge.status-pendente {
     background: #f59e0b;
+    color: #33200c;
 }
 
 .alert-badge.status-aprovado {
@@ -528,13 +529,19 @@ button:disabled { opacity: 0.55; cursor: not-allowed; }
     }
 }
 
-.board-heading h2 { font-size: 1.25rem; margin: 0 0 8px; }
-.board-heading .tab-note { margin-left: 0; }
+.board-heading { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px 16px; }
+.board-heading h2 { font-size: 1.25rem; margin: 0; }
+.board-toggle { min-height: 44px; border: 1px solid #aaa; border-radius: 8px; padding: 8px 12px; font-weight: 600; color: var(--text-brown); background: #fff; cursor: pointer; }
+.batch-orders { width: 100%; margin-bottom: 12px; }
+.batch-orders:disabled { opacity: .65; cursor: wait; }
+.batch-feedback:empty { display: none; }
+#ordersBoard .tab-note { margin-left: 0; }
 .orders-summary { color: var(--text-muted); font-size: 0.85rem; line-height: 1.5; }
 .order-count { display: inline-block; background: #e7e8eb; color: #4b4b4b; padding: 3px 8px; border-radius: 999px; font-size: 0.78rem; font-weight: 600; vertical-align: middle; white-space: nowrap; }
 .orders-grid.kanban-board { display: flex; gap: 16px; overflow-x: auto; align-items: flex-start; padding: 4px 2px 24px; scroll-snap-type: x proximity; }
 .kanban-column { flex: 0 0 290px; min-width: 230px; min-height: 320px; padding: 12px; background: #f2f4f7; border: 2px solid transparent; border-radius: 12px; scroll-snap-align: start; }
 .kanban-heading { display: flex; justify-content: space-between; align-items: center; gap: 8px; font-size: 1rem; margin: 2px 0 16px; min-height: 24px; }
+.kanban-column .list-pager [role="status"] { flex-basis: 100%; }
 .kanban-column:first-child { border-top-color: var(--primary-orange); }
 .column-empty { color: var(--text-muted); font-size: 0.85rem; line-height: 1.5; padding: 12px 4px; }
 .kanban-column .order-card { margin-bottom: 12px; }
@@ -542,10 +549,10 @@ button:disabled { opacity: 0.55; cursor: not-allowed; }
 .kanban-column .order-date { font-size: 0.92rem; }
 .kanban-column .user-avatar { width: 42px; height: 42px; font-size: 1rem; }
 .kanban-column .order-card[draggable="true"] { cursor: grab; }
-.kanban-column.drop-target { border-color: #166534; background: #e5f5e9; }
+.kanban-column.drop-target, .orders-history.drop-target { border-color: #166534; background: #e5f5e9; }
 .kanban-column .order-card:focus-visible { outline: 3px solid #166534; outline-offset: 2px; }
 .orders-history { margin-top: 24px; border: 1px solid #dedede; border-radius: 12px; padding: 16px; }
-.orders-history summary { cursor: pointer; font-weight: 700; min-height: 28px; line-height: 1.6; }
+.orders-history summary { min-height: 44px; padding-block: 8px; line-height: 1.6; font-weight: 700; cursor: pointer; }
 .orders-history summary .order-count { margin-left: 6px; }
 .orders-history > .tab-note { margin: 14px 0; }
 .history-filters { display: flex; flex-wrap: wrap; gap: 16px; }
@@ -554,7 +561,6 @@ button:disabled { opacity: 0.55; cursor: not-allowed; }
 .history-filters select { min-width: 210px; }
 .history-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
 .history-grid .order-card { box-shadow: none; }
-.history-more { display: block; margin: 20px auto 0; min-height: 44px; border: 1px solid #c9c9c9; border-radius: 8px; padding: 10px 20px; color: var(--text-brown); background: #fff; cursor: pointer; font-weight: 600; }
 .refusal-reason { padding: 12px; border-radius: 8px; background: #fff4f0; color: #84351c; white-space: pre-wrap; overflow-wrap: anywhere; }
 .return-section, .return-log { margin-top: 20px; padding-top: 4px; border-top: 1px solid var(--border-light); }
 .return-section h3, .return-log h3 { font-size: 1.1rem; }

@@ -274,22 +274,41 @@ try {
     const card = () => page.getByRole('button', { name: new RegExp(`Pedido #${order.id_pedido},`) });
     await card().waitFor();
     const approved = page.getByRole('region', { name: 'Aprovado', exact: true });
+    assert.equal(await card().getAttribute('draggable'), 'false');
+    assert.equal(await page.getByRole('region', { name: 'Pendente', exact: true }).locator('.batch-orders').count(), 0);
     const moved = page.waitForResponse(response => response.url().endsWith(`/api/gestao/pedidos/${order.id_pedido}`) && response.request().method() === 'PATCH');
-    await card().dragTo(approved);
-    assert.equal((await moved).status(), 200);
-    await approved.getByRole('button', { name: new RegExp(`Pedido #${order.id_pedido}, Aprovado`) }).waitFor();
     await card().focus();
     await page.keyboard.press('Enter');
-    await page.getByRole('button', { name: 'Iniciar separação' }).waitFor();
-    assert.equal(await page.getByRole('button', { name: 'Cancelar pedido', exact: true }).count(), 0);
+    await page.getByRole('button', { name: 'Aprovar pedido' }).click();
+    assert.equal((await moved).status(), 200);
+    await approved.getByRole('button', { name: new RegExp(`Pedido #${order.id_pedido}, Aprovado`) }).waitFor();
     const separated = page.waitForResponse(response => response.url().endsWith(`/api/gestao/pedidos/${order.id_pedido}`) && response.request().method() === 'PATCH');
-    await page.getByRole('button', { name: 'Iniciar separação' }).click();
+    await card().dragTo(page.getByRole('region', { name: 'Em separação', exact: true }));
     assert.equal((await separated).status(), 200);
     await page.getByRole('button', { name: new RegExp(`Pedido #${order.id_pedido}, Em separação`) }).waitFor();
     await card().click();
     await page.getByRole('button', { name: 'Marcar para retirada' }).waitFor();
     assert.equal(await page.getByRole('button', { name: 'Cancelar pedido', exact: true }).count(), 0);
     await page.getByRole('button', { name: 'Fechar', exact: true }).click();
+    const batchUrl = `${base}/api/gestao/pedidos/lote`;
+    const studentBatch = await fetch(batchUrl, {
+        method: 'PATCH', headers: { ...studentHeaders, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'mark_ready', orderIds: [order.id_pedido] })
+    });
+    assert.equal(studentBatch.status, 403);
+    const unsupportedBatchApproval = await context.request.patch(batchUrl, {
+        headers: { Origin: base }, data: { action: 'approve', orderIds: [submittedOrder.id_pedido] }
+    });
+    assert.equal(unsupportedBatchApproval.status(), 400);
+    const batch = await context.request.patch(batchUrl, {
+        headers: { Origin: base }, data: { action: 'mark_ready', orderIds: [order.id_pedido, submittedOrder.id_pedido] }
+    });
+    assert.equal(batch.status(), 200);
+    const batchResult = await batch.json();
+    assert.equal(batchResult.atualizados, 1);
+    assert.equal(batchResult.ignorados, 1);
+    assert.equal((await db`SELECT descricao_status AS status FROM pedido JOIN status_pedido USING (id_status)
+        WHERE id_pedido = ${order.id_pedido}`)[0].status, 'Pronto para retirada');
     assert.equal((await db`SELECT estoque_total FROM produto WHERE id_produto = ${product.id_produto}`)[0].estoque_total, 2);
     assert.ok((await db`SELECT count(*)::int AS n FROM log_auditoria WHERE acao = 'pedido:approve'`)[0].n >= 2);
     const artifacts = join(tmpdir(), 'chip-smoke-artifacts');

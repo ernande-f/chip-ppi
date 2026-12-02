@@ -67,7 +67,12 @@ try {
     await request('/api/notificacoes?page=2', true);
     const managed = await request('/api/gestao/pedidos', true);
     assert.equal(managed.pedidos.length, counts.pedidos);
-    await request('/api/gestao/relatorios', true);
+    const { relatorio } = await request('/api/gestao/relatorios', true);
+    const activeByStatus = new Map(['Pendente', 'Aprovado', 'Em separação', 'Pronto para retirada', 'Retirado'].map(status => [status, 0]));
+    for (const order of managed.pedidos) {
+        if (activeByStatus.has(order.status)) activeByStatus.set(order.status, activeByStatus.get(order.status) + 1);
+    }
+    const activeCards = [...activeByStatus.values()].reduce((total, count) => total + Math.min(count, 3), 0);
     const loadStart = results.length;
     let task = 0;
     await Promise.all(Array.from({ length: 10 }, async () => {
@@ -94,13 +99,32 @@ try {
     await context.addCookies([{ name: 'authcookie', value: token, url: base }]);
     const kanbanStart = performance.now();
     await page.goto(`${base}/pedidos.html`);
-    await page.waitForFunction(() => document.querySelectorAll('#ordersGrid .order-card').length === 3000, null, { timeout: 30_000 });
+    await page.waitForFunction(cards => document.querySelectorAll('#ordersGrid .order-card').length === cards, activeCards, { timeout: 30_000 });
     const kanbanMs = Math.round(performance.now() - kanbanStart);
     assert.equal(await page.locator('#historyGrid .order-card').count(), 12);
     await page.screenshot({ path: join(artifacts, 'kanban-390.png') });
+    await page.locator('#toggleOrdersBoard').click();
+    assert.equal(await page.locator('#ordersGrid').isVisible(), false);
+    assert.ok(await page.locator('#ordersHistory summary').evaluate(node => node.getBoundingClientRect().bottom <= innerHeight));
+
+    const reportStart = performance.now();
+    await page.goto(`${base}/relatorios.html`);
+    await page.locator('#reportContent').waitFor({ state: 'visible' });
+    const reportMs = Math.round(performance.now() - reportStart);
+    const reportRows = await page.locator('#reportContent tbody tr').count();
+    assert.ok(reportRows <= 8 * 12, 'O relatório só deve montar uma página de cada tabela.');
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+    await page.screenshot({ path: join(artifacts, 'relatorios-390.png'), fullPage: true });
+    const unused = page.locator('.report-table').filter({ has: page.locator('#reportUnusedItems') });
+    if (relatorio.utilizacao.sem_emprestimo.length > 12) {
+        assert.equal(await page.locator('#reportUnusedItems').isVisible(), false);
+        await unused.locator('summary').click();
+        await unused.getByRole('button', { name: 'Mostrar mais' }).click();
+        assert.equal(await page.locator('#reportUnusedItems tr:first-child td:first-child').textContent(), relatorio.utilizacao.sem_emprestimo[12].nome);
+    }
     assert.deepEqual(errors, []);
     const summary = { counts, concurrency: 10, catalogRequests: 100, catalogP50Ms: load[49], catalogP95Ms: load[94], catalogMaxMs: load.at(-1),
-        kanbanMs, measurements: results, artifacts };
+        kanbanMs, activeCards, reportMs, reportRows, measurements: results, artifacts };
     await writeFile(join(artifacts, 'resultado.json'), JSON.stringify(summary, null, 2));
     console.log(JSON.stringify({ ...summary, measurements: results.slice(0, loadStart) }, null, 2));
 } finally {

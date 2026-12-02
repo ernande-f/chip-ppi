@@ -1,4 +1,6 @@
-import { formatDate, getPedidosGestao, transitionPedido, decidirRenovacao } from './api.js';
+import { formatDate, getPedidosGestao, transitionPedido, transitionPedidosEmLote, decidirRenovacao } from './api.js';
+import { createListPager } from './list-pager.js';
+import { filterHistoryPeriod } from './order-history.js';
 
 const FALLBACK_IMAGE = '/assets/electronic_components_1_1774913851066.png';
 const ACTIONS_BY_STATUS = {
@@ -25,29 +27,24 @@ let busy = false;
 let draggedOrder = null;
 const STATUSES = ['Pendente', 'Aprovado', 'Em separação', 'Pronto para retirada', 'Retirado'];
 const TERMINAL_STATUSES = new Set(['Devolvido', 'Negado', 'Cancelado', 'Expirado']);
-const HISTORY_PAGE_SIZE = 12;
-let historyLimit = HISTORY_PAGE_SIZE;
+const BATCH_ACTIONS = new Set(['start_separation', 'mark_ready', 'confirm_pickup']);
+const BATCH_SIZE = 100;
+const KANBAN_PREVIEW_SIZE = 3;
+const columns = new Map();
+let historyPager;
 let selectedOrder = null;
 let previousFocus = null;
 
 export function selectOrders(orders, search, historyPeriod, historyStatus, today = new Date()) {
     const query = search.trim().toLowerCase();
-    const matching = orders.filter((order) =>
+    const matching = query ? orders.filter((order) =>
         `${order.id_pedido} ${order.usuario_nome} ${order.usuario_email}`.toLowerCase().includes(query)
-    );
-    const start = new Date(today.getFullYear(), today.getMonth(), today.getDate());
-    if (historyPeriod !== 'all') start.setDate(start.getDate() - (Number(historyPeriod) - 1));
-    const end = new Date(today.getFullYear(), today.getMonth(), today.getDate(), 23, 59, 59, 999);
-    const historyOrders = matching.filter((order) => {
-        if (!TERMINAL_STATUSES.has(order.status)) return false;
-        if (historyStatus !== 'all' && order.status !== historyStatus) return false;
-        if (historyPeriod === 'all') return true;
-        const requested = new Date(`${String(order.data_pedido).slice(0, 10)}T00:00:00`);
-        return requested >= start && requested <= end;
-    });
+    ) : orders;
+    const history = matching.filter(order => TERMINAL_STATUSES.has(order.status) &&
+        (historyStatus === 'all' || order.status === historyStatus));
     return {
         activeOrders: matching.filter((order) => !TERMINAL_STATUSES.has(order.status)),
-        historyOrders,
+        historyOrders: filterHistoryPeriod(history, historyPeriod, today),
         historyTotal: orders.filter((order) => TERMINAL_STATUSES.has(order.status)).length
     };
 }
@@ -103,51 +100,170 @@ function getStatusBadge(status) {
     }
 }
 
-function renderOrders() {
-    const search = document.querySelector('.search-bar input').value.trim().toLowerCase();
+function setupDropZone(zone, target) {
+    function findAction() {
+        if (busy || !draggedOrder || draggedOrder.status === 'Pendente') return null;
+        return ACTIONS_BY_STATUS[draggedOrder.status]?.find(action => action.target === target);
+    }
+
+    zone.addEventListener('dragover', (event) => {
+        if (!findAction()) return;
+        event.preventDefault();
+        event.dataTransfer.dropEffect = 'move';
+        zone.classList.add('drop-target');
+    });
+    zone.addEventListener('dragleave', event => {
+        if (!zone.contains(event.relatedTarget)) zone.classList.remove('drop-target');
+    });
+    zone.addEventListener('drop', (event) => {
+        const action = findAction();
+        const order = draggedOrder;
+        draggedOrder = null;
+        zone.classList.remove('drop-target');
+        if (!action) return;
+        event.preventDefault();
+        if (action.action === 'register_return') {
+            openModal(order);
+            openReturnForm(order);
+        } else {
+            void runAction(action.action, order);
+        }
+    });
+}
+
+function createKanbanList(status, cards) {
+    const controls = createElement('div', 'list-pager');
+    controls.setAttribute('role', 'group');
+    controls.setAttribute('aria-label', `Pedidos da etapa ${status}`);
+    controls.hidden = true;
+    const range = document.createElement('span');
+    range.setAttribute('role', 'status');
+    const more = createElement('button', null, 'Mostrar mais');
+    const less = createElement('button', null, 'Mostrar menos');
+    more.type = less.type = 'button';
+    controls.append(range, more, less);
+
+    let items = [];
+    let start = 0;
+    let size = KANBAN_PREVIEW_SIZE;
+
+    function updateControls() {
+        const end = Math.min(start + size, items.length);
+        controls.hidden = items.length <= KANBAN_PREVIEW_SIZE;
+        range.textContent = controls.hidden ? '' : `${(start + 1).toLocaleString('pt-BR')}–${end.toLocaleString('pt-BR')} de ${items.length.toLocaleString('pt-BR')}`;
+        more.disabled = end >= items.length;
+        less.hidden = start === 0 && size === KANBAN_PREVIEW_SIZE;
+        less.textContent = start > 0 ? 'Voltar ao início' : 'Mostrar menos';
+    }
+
+    function render() {
+        cards.replaceChildren(...items.slice(start, start + size).map(createOrderCard));
+        if (!items.length) cards.append(createElement('p', 'column-empty', 'Nenhum pedido nesta etapa.'));
+        updateControls();
+    }
+
+    more.addEventListener('click', () => {
+        const next = items.slice(start + size, start + size + KANBAN_PREVIEW_SIZE);
+        cards.append(...next.map(createOrderCard));
+        size += next.length;
+        updateControls();
+        if (more.disabled) less.focus();
+    });
+    less.addEventListener('click', () => {
+        start = 0;
+        size = KANBAN_PREVIEW_SIZE;
+        render();
+        more.focus();
+    });
+
+    return {
+        controls,
+        setItems(nextItems, revealIndex, reset) {
+            items = nextItems;
+            if (reset || start >= items.length) {
+                start = 0;
+                size = KANBAN_PREVIEW_SIZE;
+            }
+            if (revealIndex >= 0 && (revealIndex < start || revealIndex >= start + size)) {
+                start = Math.floor(revealIndex / KANBAN_PREVIEW_SIZE) * KANBAN_PREVIEW_SIZE;
+                size = KANBAN_PREVIEW_SIZE;
+            }
+            size = Math.max(KANBAN_PREVIEW_SIZE, Math.min(size, items.length - start));
+            render();
+        }
+    };
+}
+
+function setupOrderLists() {
+    const grid = document.getElementById('ordersGrid');
+    for (const status of STATUSES) {
+        const column = createElement('section', 'kanban-column');
+        column.setAttribute('aria-label', status);
+        const count = createElement('span', 'order-count', 0);
+        const heading = createElement('h3', 'kanban-heading', status);
+        heading.append(count);
+        const cards = document.createElement('div');
+        const list = createKanbanList(status, cards);
+        column.append(heading, list.controls, cards);
+        const state = { count, list, orders: [] };
+        const batchAction = ACTIONS_BY_STATUS[status].find(item => BATCH_ACTIONS.has(item.action));
+        if (batchAction) {
+            const button = createElement('button', 'board-toggle batch-orders', 'Avançar todos');
+            button.type = 'button';
+            button.hidden = true;
+            button.addEventListener('click', () => runOrderBatch(batchAction, state.orders, button));
+            list.controls.before(button);
+            state.batchButton = button;
+            state.target = batchAction.target;
+        }
+        setupDropZone(column, status);
+        grid.append(column);
+        columns.set(status, state);
+    }
+
+    setupDropZone(document.getElementById('ordersHistory'), 'Devolvido');
+    const historyGrid = document.getElementById('historyGrid');
+    historyPager = createListPager('Páginas do histórico de pedidos', 12, page => {
+        historyGrid.replaceChildren(...page.map(createOrderCard));
+        if (!page.length) historyGrid.append(createElement('p', 'empty-state', 'Nenhum pedido encontrado no histórico. Ajuste a busca ou os filtros para consultar outros pedidos.'));
+    }, 24);
+    historyGrid.before(historyPager.controls);
+}
+
+function setBoardExpanded(expanded) {
+    const button = document.getElementById('toggleOrdersBoard');
+    button.setAttribute('aria-expanded', String(expanded));
+    button.textContent = expanded ? 'Recolher quadro' : 'Expandir quadro';
+    document.getElementById('ordersBoard').hidden = !expanded;
+}
+
+function renderOrders({ resetActive = false, resetHistory = false, revealId } = {}) {
+    document.querySelectorAll('#ordersGrid > .orders-load-error, #ordersGrid > p.empty-state').forEach(node => node.remove());
+    const search = document.querySelector('.search-bar input').value.trim();
     const { activeOrders, historyOrders, historyTotal } = selectOrders(
         orders, search, document.getElementById('historyPeriod').value, document.getElementById('historyStatus').value
     );
-    document.getElementById('activeOrderCount').textContent = activeOrders.length;
-    document.getElementById('historyOrderCount').textContent = `${historyOrders.length} de ${historyTotal}`;
-    document.getElementById('ordersSummary').textContent = `${activeOrders.length} pedido(s) em andamento${search ? ' nesta busca' : ''}. Os filtros de período e situação afetam somente o histórico.`;
-    const grid = document.getElementById('ordersGrid');
-    grid.replaceChildren();
-
-    STATUSES.forEach((status) => {
+    document.getElementById('activeOrderCount').textContent = activeOrders.length.toLocaleString('pt-BR');
+    document.getElementById('historyOrderCount').textContent = `${historyOrders.length.toLocaleString('pt-BR')} de ${historyTotal.toLocaleString('pt-BR')}`;
+    document.getElementById('ordersSummary').textContent = `${activeOrders.length.toLocaleString('pt-BR')} pedido(s) em andamento${search ? ' nesta busca' : ''}.`;
+    const revealIndex = list => revealId === undefined ? -1 : list.findIndex(order => order.id_pedido === revealId);
+    for (const [status, state] of columns) {
         const statusOrders = activeOrders.filter(order => order.status === status);
-        const column = createElement('section', 'kanban-column');
-        column.setAttribute('aria-label', status);
-        const heading = createElement('h3', 'kanban-heading', status);
-        heading.appendChild(createElement('span', 'order-count', statusOrders.length));
-        column.appendChild(heading);
-        column.addEventListener('dragover', (event) => {
-            if (!busy && (ACTIONS_BY_STATUS[draggedOrder?.status] || []).some(action => action.target === status)) {
-                event.preventDefault();
-                event.dataTransfer.dropEffect = 'move';
-                column.classList.add('drop-target');
-            }
-        });
-        column.addEventListener('dragleave', () => column.classList.remove('drop-target'));
-        column.addEventListener('drop', (event) => {
-            event.preventDefault();
-            column.classList.remove('drop-target');
-            const action = (ACTIONS_BY_STATUS[draggedOrder?.status] || []).find(action => action.target === status);
-            if (action && !busy) runAction(action.action, draggedOrder);
-            draggedOrder = null;
-        });
-        statusOrders.forEach(order => column.appendChild(createOrderCard(order)));
-        if (!statusOrders.length) column.appendChild(createElement('p', 'column-empty', search ? 'Nenhum resultado nesta etapa.' : 'Nenhum pedido nesta etapa.'));
-        grid.appendChild(column);
-    });
+        state.orders = statusOrders;
+        state.count.textContent = statusOrders.length.toLocaleString('pt-BR');
+        state.list.setItems(statusOrders, revealIndex(statusOrders), resetActive);
+        if (state.batchButton) {
+            state.batchButton.hidden = statusOrders.length === 0;
+            state.batchButton.disabled = busy;
+            state.batchButton.setAttribute('aria-label', `Avançar todos os pedidos de ${status} para ${state.target}`);
+        }
+    }
+    document.getElementById('historySummary').textContent = `${historyOrders.length.toLocaleString('pt-BR')} pedido(s) neste filtro.`;
+    historyPager.setItems(historyOrders, resetHistory ? 0 : revealIndex(historyOrders));
+}
 
-    const historyGrid = document.getElementById('historyGrid');
-    historyGrid.replaceChildren(...historyOrders.slice(0, historyLimit).map(createOrderCard));
-    if (!historyOrders.length) historyGrid.appendChild(createElement('p', 'empty-state', 'Nenhum pedido encontrado no histórico. Ajuste a busca ou os filtros para consultar outros pedidos.'));
-    document.getElementById('historySummary').textContent = `Mostrando ${Math.min(historyLimit, historyOrders.length)} de ${historyOrders.length} pedido(s) neste filtro. Total no histórico: ${historyTotal}.`;
-    const more = document.getElementById('historyMore');
-    more.hidden = historyOrders.length <= historyLimit;
-    more.textContent = `Ver mais ${Math.max(0, Math.min(HISTORY_PAGE_SIZE, historyOrders.length - historyLimit))} pedidos`;
+function findOrderCard(order) {
+    return document.querySelector(`[data-order-id="${order.id_pedido}"]`);
 }
 
 function createOrderCard(order) {
@@ -156,8 +272,12 @@ function createOrderCard(order) {
     card.tabIndex = 0;
     card.setAttribute('role', 'button');
     card.setAttribute('aria-label', `Pedido #${order.id_pedido}, ${order.status}. Abrir detalhes e ações`);
-    card.draggable = !busy && Boolean(ACTIONS_BY_STATUS[order.status]?.length);
+    card.draggable = !busy && order.status !== 'Pendente' && Boolean(ACTIONS_BY_STATUS[order.status]?.length);
     card.addEventListener('dragstart', (event) => {
+        if (!card.draggable || busy) {
+            event.preventDefault();
+            return;
+        }
         draggedOrder = order;
         event.dataTransfer.setData('text/plain', String(order.id_pedido));
         event.dataTransfer.effectAllowed = 'move';
@@ -201,14 +321,17 @@ function createOrderCard(order) {
     return card;
 }
 
-function closeModal() {
+function closeModal({ force = false } = {}) {
+    if (busy && !force) return;
     document.getElementById('orderModal').style.display = 'none';
     document.body.style.overflow = '';
     document.querySelector('.page-wrap').inert = false;
     document.getElementById('returnSection').hidden = true;
+    const renewalFeedback = document.getElementById('renewalDecisionFeedback');
+    if (renewalFeedback) renewalFeedback.textContent = '';
     selectedOrder = null;
-    if (previousFocus?.isConnected) previousFocus.focus();
-    else document.getElementById('ordersGrid').focus();
+    if (previousFocus?.isConnected && previousFocus.getClientRects().length) previousFocus.focus();
+    else document.getElementById('toggleOrdersBoard').focus();
 }
 
 function openModal(order) {
@@ -216,6 +339,8 @@ function openModal(order) {
     previousFocus = document.activeElement;
     selectedOrder = order;
     document.getElementById('returnSection').hidden = true;
+    const renewalFeedback = document.getElementById('renewalDecisionFeedback');
+    if (renewalFeedback) renewalFeedback.textContent = '';
     document.getElementById('modalTitle').textContent = `Pedido #${order.id_pedido}`;
     document.getElementById('modalSubtitle').textContent = `${order.status} · solicitação em ${formatDate(order.data_pedido)}` + (order.data_devolucao
         ? ` · Devolvido em: ${formatDate(order.data_devolucao)}`
@@ -344,7 +469,9 @@ async function runRenewalDecision(order, renewal, approved, reason) {
         const updated = await decidirRenovacao(order.id_pedido, renewal.id_renovacao, approved, reason);
         await loadOrders();
         busy = false;
+        renderOrders({ revealId: order.id_pedido });
         openModal(updated);
+        previousFocus = findOrderCard(order);
         feedback.textContent = approved ? 'Renovação aprovada. O novo prazo já está em vigor.' : 'Renovação negada. O prazo anterior foi mantido.';
     } catch (error) {
         feedback.textContent = error.message || 'Não foi possível analisar a renovação.';
@@ -355,6 +482,7 @@ async function runRenewalDecision(order, renewal, approved, reason) {
 }
 
 function openReturnForm(order) {
+    if (busy) return;
     const container = document.getElementById('returnItems');
     container.replaceChildren();
     order.itens.forEach(item => {
@@ -438,21 +566,22 @@ async function runAction(action, order = selectedOrder) {
     let updated = false;
     document.getElementById('ordersGrid').setAttribute('aria-busy', 'true');
     document.getElementById('historyGrid').setAttribute('aria-busy', 'true');
+    document.querySelectorAll('#modalActions button').forEach(button => { button.disabled = true; });
+    const cancelReturn = document.getElementById('cancelReturn');
+    if (cancelReturn) cancelReturn.disabled = true;
     if (action === 'register_return') document.getElementById('confirmReturn').disabled = true;
     try {
         await transitionPedido(order.id_pedido, action, reason,
             action === 'register_return' ? getReturnItems().filter(item => item.quantity > 0) : undefined,
             action === 'register_return' ? document.getElementById('returnNotes').value.trim() : undefined
         );
-        closeModal();
+        closeModal({ force: true });
         await loadOrders();
         updated = true;
         if (TERMINAL_STATUSES.has(orders.find(item => item.id_pedido === order.id_pedido)?.status)) {
             document.getElementById('ordersHistory').open = true;
             document.getElementById('historyPeriod').value = 'all';
             document.getElementById('historyStatus').value = 'all';
-            const { historyOrders } = selectOrders(orders, document.querySelector('.search-bar input').value, 'all', 'all');
-            historyLimit = Math.max(historyLimit, historyOrders.findIndex(item => item.id_pedido === order.id_pedido) + 1);
         }
     } catch (error) {
         alert(error.message || 'Não foi possível atualizar o pedido.');
@@ -460,18 +589,69 @@ async function runAction(action, order = selectedOrder) {
         busy = false;
         document.getElementById('ordersGrid').setAttribute('aria-busy', 'false');
         document.getElementById('historyGrid').setAttribute('aria-busy', 'false');
+        document.querySelectorAll('#modalActions button').forEach(button => { button.disabled = false; });
+        if (cancelReturn) cancelReturn.disabled = false;
         if (!document.getElementById('returnSection').hidden) updateReturnForm();
-        renderOrders();
-        if (updated) document.querySelector(`[data-order-id="${order.id_pedido}"]`)?.focus();
+        renderOrders({ revealId: updated ? order.id_pedido : undefined });
+        if (updated) findOrderCard(order)?.focus();
     }
+}
+
+async function runOrderBatch(transition, matchingOrders, trigger) {
+    if (busy || !matchingOrders.length) return;
+    const ids = matchingOrders.map(order => order.id_pedido);
+    const confirmation = [`Avançar ${ids.length} pedido(s) desta etapa para “${transition.target}”?`];
+    if (document.querySelector('.search-bar input').value.trim()) {
+        confirmation.push('O lote inclui todos os pedidos desta etapa que correspondem à busca.');
+    }
+    if (transition.action === 'confirm_pickup') confirmation.push('Confirme que todos esses pedidos foram entregues aos solicitantes.');
+    if (!confirm(confirmation.join('\n\n'))) return;
+
+    const grid = document.getElementById('ordersGrid');
+    const feedback = document.getElementById('orderBatchFeedback');
+    busy = true;
+    grid.setAttribute('aria-busy', 'true');
+    grid.querySelectorAll('.batch-orders').forEach(button => { button.disabled = true; });
+    feedback.textContent = `Atualizando ${ids.length} pedido(s)…`;
+
+    let updated = 0, skipped = 0, reason = '', failure = '';
+    try {
+        for (let offset = 0; offset < ids.length; offset += BATCH_SIZE) {
+            const result = await transitionPedidosEmLote(ids.slice(offset, offset + BATCH_SIZE), transition.action);
+            updated += result.atualizados;
+            skipped += result.ignorados;
+            reason ||= result.motivo;
+        }
+    } catch (error) {
+        failure = error.message || 'O processamento do lote foi interrompido.';
+    }
+    try {
+        await loadOrders();
+    } catch {
+        failure += ' Recarregue a página para consultar as etapas atualizadas.';
+    } finally {
+        busy = false;
+        renderOrders();
+        grid.setAttribute('aria-busy', 'false');
+    }
+
+    feedback.textContent = [
+        `${updated} pedido(s) atualizado(s).`,
+        skipped ? `${skipped} pedido(s) permaneceu(ram) na situação atual. ${reason}` : '',
+        failure
+    ].filter(Boolean).join(' ').trim();
+    if ([document.body, trigger].includes(document.activeElement)) feedback.focus();
 }
 
 async function loadOrders() {
     orders = await getPedidosGestao();
-    renderOrders();
 }
 
 document.addEventListener('DOMContentLoaded', async () => {
+    setupOrderLists();
+    document.getElementById('toggleOrdersBoard').addEventListener('click', () => {
+        setBoardExpanded(document.getElementById('ordersBoard').hidden);
+    });
     document.getElementById('orderModal').addEventListener('keydown', (event) => {
         if (event.key === 'Escape') closeModal();
         if (event.key === 'Tab') {
@@ -482,18 +662,15 @@ document.addEventListener('DOMContentLoaded', async () => {
         }
     });
     document.querySelector('.search-bar input').addEventListener('input', (event) => {
-        historyLimit = HISTORY_PAGE_SIZE;
-        if (event.target.value.trim()) document.getElementById('ordersHistory').open = true;
-        renderOrders();
+        if (event.target.value.trim()) {
+            setBoardExpanded(true);
+            document.getElementById('ordersHistory').open = true;
+        }
+        renderOrders({ resetActive: true, resetHistory: true });
     });
     ['historyPeriod', 'historyStatus'].forEach(id => document.getElementById(id).addEventListener('change', () => {
-        historyLimit = HISTORY_PAGE_SIZE;
-        renderOrders();
+        renderOrders({ resetHistory: true });
     }));
-    document.getElementById('historyMore').addEventListener('click', () => {
-        historyLimit += HISTORY_PAGE_SIZE;
-        renderOrders();
-    });
     document.getElementById('returnForm').addEventListener('input', updateReturnForm);
     document.getElementById('returnForm').addEventListener('submit', (event) => {
         event.preventDefault();
@@ -501,11 +678,12 @@ document.addEventListener('DOMContentLoaded', async () => {
         if (!document.getElementById('confirmReturn').disabled) runAction('register_return');
     });
     document.getElementById('cancelReturn').addEventListener('click', () => {
+        if (busy) return;
         document.getElementById('returnSection').hidden = true;
         document.getElementById('modalActions').hidden = false;
         document.querySelector('#modalActions button')?.focus();
     });
-    document.getElementById('modalClose').addEventListener('click', closeModal);
+    document.getElementById('modalClose').addEventListener('click', () => closeModal());
     document.getElementById('orderModal').addEventListener('click', (event) => {
         if (event.target.id === 'orderModal') closeModal();
     });
@@ -513,17 +691,23 @@ document.addEventListener('DOMContentLoaded', async () => {
     try {
         await loadOrders();
         const id = new URLSearchParams(location.search).get('id_pedido');
-        if (id) {
-            const order = /^[1-9]\d*$/.test(id) && Number.isSafeInteger(Number(id))
-                ? orders.find(order => String(order.id_pedido) === id) : null;
-            if (order) openModal(order);
-            else document.getElementById('ordersSummary').textContent = 'O pedido desta notificação não está disponível para sua conta.';
+        const order = id && /^[1-9]\d*$/.test(id) && Number.isSafeInteger(Number(id))
+            ? orders.find(order => String(order.id_pedido) === id) : null;
+        if (TERMINAL_STATUSES.has(order?.status)) {
+            document.getElementById('ordersHistory').open = true;
+            const period = document.getElementById('historyPeriod');
+            if (!filterHistoryPeriod([order], period.value).length) period.value = 'all';
         }
+        renderOrders({ revealId: order?.id_pedido });
+        if (order) {
+            openModal(order);
+            previousFocus = findOrderCard(order);
+        } else if (id) document.getElementById('ordersSummary').textContent = 'O pedido desta notificação não está disponível para sua conta.';
     } catch (error) {
         console.error('Erro ao carregar gestão de pedidos:', error);
         document.getElementById('ordersSummary').textContent = 'Não foi possível carregar os pedidos.';
         document.getElementById('ordersGrid').appendChild(
-            createElement('p', 'empty-state', error.message || 'Não foi possível carregar os pedidos.')
+            createElement('p', 'empty-state orders-load-error', error.message || 'Não foi possível carregar os pedidos.')
         );
     }
 });
