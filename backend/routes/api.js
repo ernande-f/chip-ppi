@@ -35,6 +35,7 @@ import {
     listUserOrders,
     removeCartItem,
     transitionOrder,
+    transitionOrdersInBatch,
     updateCartItem
 } from '../services/orderService.js';
 import { OrderValidationError } from '../services/orderRules.js';
@@ -331,6 +332,18 @@ router.get('/gestao/pedidos', verifySessionAuth, async (req, res) => {
     try {
         const pedidos = await listManagedOrders(req.query.status);
         return res.json({ success: true, pedidos });
+    } catch (error) {
+        return sendOrderError(res, error);
+    }
+});
+
+router.patch('/gestao/pedidos/lote', verifySessionAuth, async (req, res) => {
+    if (!hasCatalogManagementAccess(req.profile.nivel_acesso)) {
+        return res.status(403).json({ success: false, message: 'Acesso negado.' });
+    }
+    try {
+        const outcome = await transitionOrdersInBatch(req.profile.id_usuario, req.body?.orderIds, req.body?.action, { ip: req.ip });
+        return res.json({ success: true, ...outcome });
     } catch (error) {
         return sendOrderError(res, error);
     }

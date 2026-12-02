@@ -28,11 +28,13 @@ try {
     } finally { setup.release(); }
     const { upsertGoogleUserProfile } = await import('../backend/services/userProfile.js');
     const { createProduct, updateProduct } = await import('../backend/services/productService.js');
-    const { addCartItem, updateCartItem, checkoutCart, transitionOrder, cancelUserOrder, expireUncollectedOrders } = await import('../backend/services/orderService.js');
+    const { addCartItem, updateCartItem, checkoutCart, transitionOrder, transitionOrdersInBatch, cancelUserOrder, expireUncollectedOrders } = await import('../backend/services/orderService.js');
+    const { AccountAccessError } = await import('../backend/services/accountValidation.js');
     const { recordInventoryUsage } = await import('../backend/services/inventoryUsage.js');
-    const { CURRENT_TERMS_VERSION } = await import('../backend/services/orderRules.js');
+    const { CURRENT_TERMS_VERSION, OrderValidationError } = await import('../backend/services/orderRules.js');
     const student = await upsertGoogleUserProfile({ sub: 'regression-student', email: 'regression@aluno.iffar.edu.br', name: 'Estudante Teste' });
     const tech = await upsertGoogleUserProfile({ sub: 'regression-tech', email: 'regression@iffarroupilha.edu.br', name: 'Técnico Teste' });
+    await db`UPDATE usuario SET nivel_acesso = 1 WHERE id_usuario = ${tech.id_usuario}`;
     const usage = id => db`SELECT disponiveis, reservadas::int, emprestadas::int, origem
         FROM historico_uso_estoque WHERE id_produto = ${id} ORDER BY id_registro`;
     const [legacy] = await db`INSERT INTO produto (nome, estoque_total, id_statusproduto)
@@ -232,7 +234,217 @@ try {
     assert.deepEqual((await usage(shared.id_produto)).map(row => [row.disponiveis, row.reservadas, row.emprestadas]), [
         [3, 0, 0], [2, 1, 0], [1, 2, 0], [1, 1, 1], [1, 0, 2], [2, 0, 1], [3, 0, 0]
     ], 'Checkouts/retiradas/devoluções concorrentes mantêm cada transição real de estoque');
-    console.log('OK: termo versionado, devoluções parciais/danos/auditoria/arquivamento, proteção contra reenvio, concorrência real e histórico de estoque transacional/idempotente sem datas inventadas.');
+
+    // Revalidação de permissão e status ativo do operador durante transições individuais e em lote.
+    const batchRequester = await upsertGoogleUserProfile({ sub: 'regression-batch-student', email: 'batch@aluno.iffar.edu.br', name: 'Solicitante Lote' });
+    const batchOperator = await upsertGoogleUserProfile({ sub: 'regression-batch-operator', email: 'batch.op@iffarroupilha.edu.br', name: 'Operador Lote' });
+    await db`UPDATE usuario SET nivel_acesso = 1 WHERE id_usuario = ${batchOperator.id_usuario}`;
+    const batchProduct = await createProduct({ nome: 'Kit lote operador', descricao_produto: 'Revalidação de operador em lote', estoque_total: 10, foto_produto: 'data:image/png;base64,AA==', categorias: ['Teste'] });
+    const batchOrders = [];
+    for (let index = 0; index < 3; index++) {
+        await addCartItem(batchRequester.id_usuario, batchProduct.id_produto, 1);
+        const createdOrder = await checkoutCart(batchRequester.id_usuario, options);
+        await transitionOrder(tech.id_usuario, createdOrder.id_pedido, 'approve');
+        batchOrders.push(createdOrder);
+    }
+    const orderStatus = async id => (await db`SELECT status_pedido.descricao_status AS status
+        FROM pedido JOIN status_pedido ON status_pedido.id_status = pedido.id_status
+        WHERE pedido.id_pedido = ${id}`)[0].status;
+
+    // Bloqueio manual durante a execução do lote interrompe imediatamente os pedidos restantes.
+    holder = await locks.reserve();
+    await holder`BEGIN`;
+    await holder`SELECT id_pedido FROM pedido WHERE id_pedido = ${batchOrders[0].id_pedido} FOR UPDATE`;
+    const batchWhileBlocked = transitionOrdersInBatch(batchOperator.id_usuario, batchOrders.map(row => row.id_pedido), 'start_separation');
+    pending.push(batchWhileBlocked);
+    const batchBlockedRejected = assert.rejects(batchWhileBlocked, error => error instanceof AccountAccessError && /bloqueada/.test(error.message));
+    await waitForLock('FOR UPDATE OF pedido');
+    await db`UPDATE usuario SET status_conta = false WHERE id_usuario = ${batchOperator.id_usuario}`;
+    await holder`COMMIT`;
+    holder.release(); holder = null;
+    await batchBlockedRejected;
+    assert.equal(await orderStatus(batchOrders[0].id_pedido), 'Em separação');
+    assert.equal(await orderStatus(batchOrders[1].id_pedido), 'Aprovado');
+    assert.equal(await orderStatus(batchOrders[2].id_pedido), 'Aprovado');
+
+    // Operador bloqueado manualmente ou por penalidade automática é recusado em transição individual e em lote.
+    await assert.rejects(
+        transitionOrder(batchOperator.id_usuario, batchOrders[1].id_pedido, 'start_separation'),
+        error => error instanceof AccountAccessError && /bloqueada/.test(error.message)
+    );
+    assert.equal(await orderStatus(batchOrders[1].id_pedido), 'Aprovado');
+
+    await db`UPDATE usuario SET status_conta = true, bloqueio_automatico_ate = current_date + 2 WHERE id_usuario = ${batchOperator.id_usuario}`;
+    await assert.rejects(
+        transitionOrder(batchOperator.id_usuario, batchOrders[1].id_pedido, 'start_separation'),
+        error => error instanceof AccountAccessError && /bloqueada/.test(error.message)
+    );
+    await assert.rejects(
+        transitionOrdersInBatch(batchOperator.id_usuario, [batchOrders[1].id_pedido, batchOrders[2].id_pedido], 'start_separation'),
+        error => error instanceof AccountAccessError && /bloqueada/.test(error.message)
+    );
+    assert.equal(await orderStatus(batchOrders[1].id_pedido), 'Aprovado');
+    assert.equal(await orderStatus(batchOrders[2].id_pedido), 'Aprovado');
+
+    // Operador rebaixado para solicitante (nível 0) é recusado imediatamente.
+    await db`UPDATE usuario SET status_conta = true, bloqueio_automatico_ate = NULL, nivel_acesso = 0 WHERE id_usuario = ${batchOperator.id_usuario}`;
+    await assert.rejects(
+        transitionOrder(batchOperator.id_usuario, batchOrders[1].id_pedido, 'start_separation'),
+        error => error instanceof AccountAccessError && error.message === 'Acesso negado.'
+    );
+    await assert.rejects(
+        transitionOrdersInBatch(batchOperator.id_usuario, [batchOrders[1].id_pedido, batchOrders[2].id_pedido], 'start_separation'),
+        error => error instanceof AccountAccessError && error.message === 'Acesso negado.'
+    );
+    assert.equal(await orderStatus(batchOrders[1].id_pedido), 'Aprovado');
+    assert.equal(await orderStatus(batchOrders[2].id_pedido), 'Aprovado');
+
+    // Rebaixamento de administrador (nível 2) para solicitante (nível 0) durante o lote interrompe os pedidos restantes.
+    await db`UPDATE usuario SET nivel_acesso = 2 WHERE id_usuario = ${batchOperator.id_usuario}`;
+    holder = await locks.reserve();
+    await holder`BEGIN`;
+    await holder`SELECT id_pedido FROM pedido WHERE id_pedido = ${batchOrders[1].id_pedido} FOR UPDATE`;
+    const batchWhileDemoted = transitionOrdersInBatch(batchOperator.id_usuario, [batchOrders[1].id_pedido, batchOrders[2].id_pedido], 'start_separation');
+    pending.push(batchWhileDemoted);
+    const batchDemotedRejected = assert.rejects(batchWhileDemoted, error => error instanceof AccountAccessError && error.message === 'Acesso negado.');
+    await waitForLock('FOR UPDATE OF pedido');
+    await db`UPDATE usuario SET nivel_acesso = 0 WHERE id_usuario = ${batchOperator.id_usuario}`;
+    await holder`COMMIT`;
+    holder.release(); holder = null;
+    await batchDemotedRejected;
+    assert.equal(await orderStatus(batchOrders[1].id_pedido), 'Em separação');
+    assert.equal(await orderStatus(batchOrders[2].id_pedido), 'Aprovado');
+
+    // Penalidade vencida hoje não bloqueia operador ativo de gestão.
+    await db`UPDATE usuario SET nivel_acesso = 1, bloqueio_automatico_ate = current_date WHERE id_usuario = ${batchOperator.id_usuario}`;
+    const recoveredBatch = await transitionOrdersInBatch(batchOperator.id_usuario, [batchOrders[2].id_pedido], 'start_separation');
+    assert.equal(recoveredBatch.atualizados, 1);
+    assert.equal(await orderStatus(batchOrders[2].id_pedido), 'Em separação');
+
+    // Endurecimentos de validação em transitionOrdersInBatch e prazo de retirada em start_separation/mark_ready/confirm_pickup.
+    for (const action of ['approve', 'deny', 'register_return', 'cancel']) {
+        await assert.rejects(
+            transitionOrdersInBatch(tech.id_usuario, [batchOrders[0].id_pedido], action),
+            error => error instanceof OrderValidationError && /individualmente/.test(error.message)
+        );
+    }
+    for (const invalidList of [[], Array.from({ length: 101 }, (_, index) => index + 1), null, undefined, '1', { 0: 1, length: 1 }]) {
+        await assert.rejects(
+            transitionOrdersInBatch(tech.id_usuario, invalidList, 'start_separation'),
+            error => error instanceof OrderValidationError && /1 a 100 pedidos/.test(error.message)
+        );
+    }
+    // eslint-disable-next-line no-sparse-arrays
+    const sparseBatchIds = [batchOrders[0].id_pedido, , batchOrders[1].id_pedido];
+    for (const invalidBatch of [['abc'], [null], [' 1 '], new Array(2), sparseBatchIds]) {
+        await assert.rejects(
+            transitionOrdersInBatch(tech.id_usuario, invalidBatch, 'start_separation'),
+            error => error instanceof OrderValidationError && error.message === 'Pedido inválido no lote.'
+        );
+    }
+    for (const invalidNumericBatch of [[-1], [0], [1.5]]) {
+        await assert.rejects(
+            transitionOrdersInBatch(tech.id_usuario, invalidNumericBatch, 'start_separation'),
+            error => error instanceof OrderValidationError && error.message === 'Pedido inválido.'
+        );
+    }
+
+    const deadlineProduct = await createProduct({ nome: 'Kit prazo retirada', descricao_produto: 'Validação de lote e prazo de retirada', estoque_total: 20, foto_produto: 'data:image/png;base64,AA==', categorias: ['Teste'] });
+    let deadlineSeq = 0;
+    const createOrderAt = async (steps = []) => {
+        const seq = ++deadlineSeq;
+        const requester = await upsertGoogleUserProfile({ sub: `deadline-student-${seq}`, email: `deadline${seq}@example.test`, name: `Solicitante Prazo ${seq}` });
+        await addCartItem(requester.id_usuario, deadlineProduct.id_produto, 1);
+        const createdOrder = await checkoutCart(requester.id_usuario, options);
+        for (const step of steps) await transitionOrder(tech.id_usuario, createdOrder.id_pedido, step);
+        return createdOrder;
+    };
+
+    // IDs duplicados no lote (número e string) atualizam o pedido uma única vez.
+    const dupOrder = await createOrderAt(['approve']);
+    const dupOutcome = await transitionOrdersInBatch(tech.id_usuario, [dupOrder.id_pedido, String(dupOrder.id_pedido)], 'start_separation');
+    assert.deepEqual(dupOutcome, { atualizados: 1, ignorados: 0, motivo: '' });
+    assert.equal(await orderStatus(dupOrder.id_pedido), 'Em separação');
+
+    // Prazo de retirada vencido (>10 dias) bloqueado em start_separation e mark_ready (individual e em lote), inclusive sob corrida com expireUncollectedOrders.
+    const runWhileOrderLocked = async (orderId, invoke) => {
+        holder = await locks.reserve();
+        await holder`BEGIN`;
+        await holder`SELECT id_pedido FROM pedido WHERE id_pedido = ${orderId} FOR UPDATE`;
+        const operation = invoke();
+        pending.push(operation);
+        const settled = operation.then(value => ({ ok: true, value }), error => ({ ok: false, error }));
+        await waitForLock('FOR UPDATE OF pedido');
+        await holder`COMMIT`;
+        holder.release(); holder = null;
+        return settled;
+    };
+
+    const expiredSepIndividual = await createOrderAt(['approve']);
+    await db`UPDATE pedido SET data_aprovacao = current_date - 11 WHERE id_pedido = ${expiredSepIndividual.id_pedido}`;
+    const expiredSepRace = await runWhileOrderLocked(expiredSepIndividual.id_pedido, () => transitionOrder(tech.id_usuario, expiredSepIndividual.id_pedido, 'start_separation'));
+    assert.equal(expiredSepRace.ok, false);
+    assert.ok(expiredSepRace.error instanceof OrderValidationError && /expirou/.test(expiredSepRace.error.message));
+    assert.equal(await orderStatus(expiredSepIndividual.id_pedido), 'Aprovado');
+    await assert.rejects(transitionOrder(tech.id_usuario, expiredSepIndividual.id_pedido, 'start_separation'), OrderValidationError);
+    assert.equal(await orderStatus(expiredSepIndividual.id_pedido), 'Expirado');
+
+    const expiredReadyIndividual = await createOrderAt(['approve', 'start_separation']);
+    await db`UPDATE pedido SET data_aprovacao = current_date - 11 WHERE id_pedido = ${expiredReadyIndividual.id_pedido}`;
+    const expiredReadyRace = await runWhileOrderLocked(expiredReadyIndividual.id_pedido, () => transitionOrder(tech.id_usuario, expiredReadyIndividual.id_pedido, 'mark_ready'));
+    assert.equal(expiredReadyRace.ok, false);
+    assert.ok(expiredReadyRace.error instanceof OrderValidationError && /expirou/.test(expiredReadyRace.error.message));
+    assert.equal(await orderStatus(expiredReadyIndividual.id_pedido), 'Em separação');
+    await assert.rejects(transitionOrder(tech.id_usuario, expiredReadyIndividual.id_pedido, 'mark_ready'), OrderValidationError);
+    assert.equal(await orderStatus(expiredReadyIndividual.id_pedido), 'Expirado');
+
+    const expiredSepBatch = await createOrderAt(['approve']);
+    await db`UPDATE pedido SET data_aprovacao = current_date - 11 WHERE id_pedido = ${expiredSepBatch.id_pedido}`;
+    const expiredSepBatchRace = await runWhileOrderLocked(expiredSepBatch.id_pedido, () => transitionOrdersInBatch(tech.id_usuario, [expiredSepBatch.id_pedido], 'start_separation'));
+    assert.equal(expiredSepBatchRace.ok, true);
+    assert.equal(expiredSepBatchRace.value.atualizados, 0);
+    assert.equal(expiredSepBatchRace.value.ignorados, 1);
+    assert.match(expiredSepBatchRace.value.motivo, /expirou/);
+    assert.equal(await orderStatus(expiredSepBatch.id_pedido), 'Aprovado');
+    const expiredSepBatchFinal = await transitionOrdersInBatch(tech.id_usuario, [expiredSepBatch.id_pedido], 'start_separation');
+    assert.equal(expiredSepBatchFinal.atualizados, 0);
+    assert.equal(expiredSepBatchFinal.ignorados, 1);
+    assert.equal(await orderStatus(expiredSepBatch.id_pedido), 'Expirado');
+
+    const expiredReadyBatch = await createOrderAt(['approve', 'start_separation']);
+    await db`UPDATE pedido SET data_aprovacao = current_date - 11 WHERE id_pedido = ${expiredReadyBatch.id_pedido}`;
+    const expiredReadyBatchRace = await runWhileOrderLocked(expiredReadyBatch.id_pedido, () => transitionOrdersInBatch(tech.id_usuario, [expiredReadyBatch.id_pedido], 'mark_ready'));
+    assert.equal(expiredReadyBatchRace.ok, true);
+    assert.equal(expiredReadyBatchRace.value.atualizados, 0);
+    assert.equal(expiredReadyBatchRace.value.ignorados, 1);
+    assert.match(expiredReadyBatchRace.value.motivo, /expirou/);
+    assert.equal(await orderStatus(expiredReadyBatch.id_pedido), 'Em separação');
+    const expiredReadyBatchFinal = await transitionOrdersInBatch(tech.id_usuario, [expiredReadyBatch.id_pedido], 'mark_ready');
+    assert.equal(expiredReadyBatchFinal.atualizados, 0);
+    assert.equal(expiredReadyBatchFinal.ignorados, 1);
+    assert.equal(await orderStatus(expiredReadyBatch.id_pedido), 'Expirado');
+
+    // data_aprovacao nula bloqueada em start_separation, mark_ready e confirm_pickup (individual e em lote).
+    for (const [setupSteps, blockedAction, expectedStatus] of [
+        [['approve'], 'start_separation', 'Aprovado'],
+        [['approve', 'start_separation'], 'mark_ready', 'Em separação'],
+        [['approve', 'start_separation', 'mark_ready'], 'confirm_pickup', 'Pronto para retirada']
+    ]) {
+        const corrupted = await createOrderAt(setupSteps);
+        await db`UPDATE pedido SET data_aprovacao = NULL WHERE id_pedido = ${corrupted.id_pedido}`;
+        await assert.rejects(
+            transitionOrder(tech.id_usuario, corrupted.id_pedido, blockedAction),
+            error => error instanceof OrderValidationError && /data de aprovação/.test(error.message)
+        );
+        assert.equal(await orderStatus(corrupted.id_pedido), expectedStatus);
+        const corruptedBatch = await transitionOrdersInBatch(tech.id_usuario, [corrupted.id_pedido], blockedAction);
+        assert.equal(corruptedBatch.atualizados, 0);
+        assert.equal(corruptedBatch.ignorados, 1);
+        assert.match(corruptedBatch.motivo, /data de aprovação/);
+        assert.equal(await orderStatus(corrupted.id_pedido), expectedStatus);
+    }
+
+    console.log('OK: termo versionado, devoluções parciais/danos/auditoria/arquivamento, proteção contra reenvio, concorrência real, revalidação de operador em lote, validação de lote/prazo de retirada e histórico de estoque transacional/idempotente sem datas inventadas.');
 } finally {
     if (holder) { await holder`ROLLBACK`; holder.release(); }
     await Promise.allSettled(pending);

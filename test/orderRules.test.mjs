@@ -4,7 +4,9 @@ import test from 'node:test';
 import {
     ORDER_ACTION,
     ORDER_STATUS,
+    OrderValidationError,
     getNextOrderStatus,
+    normalizeBatchOrderIds,
     normalizeCartQuantity,
     normalizeLoanDuration,
     validatePickupDeadline,
@@ -91,5 +93,78 @@ test('retirada tem dez dias corridos desde a aprovação, incluindo a data limit
         const nextDay = new Date(Date.parse(deadline) + 86_400_000).toISOString().slice(0, 10);
         assert.throws(() => validatePickupDeadline(approved, nextDay), /expirou/);
     }
-    assert.throws(() => validatePickupDeadline(null, '2026-10-21'), /data de aprovação/);
+    assert.throws(() => validatePickupDeadline(null, '2026-10-21'), error => error instanceof OrderValidationError && /data de aprovação/.test(error.message));
+    assert.throws(() => validatePickupDeadline(undefined, '2026-10-21'), error => error instanceof OrderValidationError && /data de aprovação/.test(error.message));
+    assert.throws(() => validatePickupDeadline('', '2026-10-21'), error => error instanceof OrderValidationError && /data de aprovação/.test(error.message));
+});
+
+test('normaliza e deduplica IDs válidos de pedidos em lote até o limite de 100', () => {
+    assert.deepEqual(normalizeBatchOrderIds([1, '1', 2, '3', 2]), [1, 2, 3]);
+    const hundred = Array.from({ length: 100 }, (_, index) => index + 1);
+    assert.deepEqual(normalizeBatchOrderIds(hundred), hundred);
+});
+
+test('rejeita listas vazias, acima de 100 itens ou não-arrays no lote', () => {
+    const invalidLists = [
+        [],
+        Array.from({ length: 101 }, (_, index) => index + 1),
+        new Array(101).fill(1),
+        null,
+        undefined,
+        '1',
+        1,
+        {},
+        { 0: 1, length: 1 },
+        new Set([1])
+    ];
+    for (const orderIds of invalidLists) {
+        assert.throws(
+            () => normalizeBatchOrderIds(orderIds),
+            error => error instanceof OrderValidationError && /1 a 100 pedidos/.test(error.message)
+        );
+    }
+});
+
+test('rejeita IDs inválidos e arrays esparsos no lote', () => {
+    for (const invalid of [
+        ['abc'],
+        [null],
+        [undefined],
+        [' 1 '],
+        ['+1'],
+        ['-1'],
+        [''],
+        [{}],
+        [true]
+    ]) {
+        assert.throws(
+            () => normalizeBatchOrderIds(invalid),
+            error => error instanceof OrderValidationError && error.message === 'Pedido inválido no lote.'
+        );
+    }
+    for (const invalidNumeric of [
+        [-1],
+        [0],
+        ['0'],
+        [1.5],
+        [NaN],
+        [Infinity],
+        ['9007199254740992']
+    ]) {
+        assert.throws(
+            () => normalizeBatchOrderIds(invalidNumeric),
+            error => error instanceof OrderValidationError && error.message === 'Pedido inválido.'
+        );
+    }
+
+    // eslint-disable-next-line no-sparse-arrays
+    const sparseWithHole = [1, , 2];
+    const deletedSlot = [1, 2];
+    delete deletedSlot[0];
+    for (const sparse of [new Array(2), sparseWithHole, deletedSlot]) {
+        assert.throws(
+            () => normalizeBatchOrderIds(sparse),
+            error => error instanceof OrderValidationError && error.message === 'Pedido inválido no lote.'
+        );
+    }
 });

@@ -22,13 +22,23 @@ managedOrders.push(...Array.from({ length: 28 }, (_, index) => ({
     usuario_nome: index === 27 ? 'Carlos Antigo' : `Histórico ${index}`, usuario_email: `historico${index}@aluno.iffar.edu.br`, itens: []
 })));
 const returnRequests = [];
+const batchRequests = [];
+let studentCart = [item];
+let studentOrders = [order];
 const app = express();
 app.use(express.json());
 app.get('/api/session', (_req, res) => res.json({ user: { email: profile.email }, profile }));
 app.get('/api/profile', (_req, res) => res.json({ profile }));
-app.get('/api/carrinho', (_req, res) => res.json({ itens: [item] }));
-app.get('/api/pedidos', (_req, res) => res.json({ pedidos: [order] }));
+app.get('/api/carrinho', (_req, res) => res.json({ itens: studentCart }));
+app.get('/api/pedidos', (_req, res) => res.json({ pedidos: studentOrders }));
 app.get('/api/gestao/pedidos', (_req, res) => res.json({ pedidos: managedOrders }));
+app.patch('/api/gestao/pedidos/lote', (req, res) => {
+    batchRequests.push(req.body);
+    for (const order of managedOrders) {
+        if (req.body.orderIds.includes(order.id_pedido)) order.status = 'Em separação';
+    }
+    res.json({ atualizados: req.body.orderIds.length, ignorados: 0, motivo: '' });
+});
 app.patch('/api/gestao/pedidos/505', (req, res) => {
     returnRequests.push(req.body);
     const order = managedOrders.find(order => order.id_pedido === 505);
@@ -69,8 +79,19 @@ try {
         for (const file of ['termo_responsabilidade', 'perfil', 'editar-perfil', 'seus-pedidos']) {
             await page.goto(`${base}/pages/${file}.html`);
             await page.locator('.navbar.chip-header-ready').waitFor();
-            assert.equal(await page.locator('.chip-catalog-link').count(), 1);
+            assert.equal(await page.locator('.navbar').getByRole('link', { name: 'Catálogo do CHIP' }).getAttribute('href'), '/');
+            assert.equal(await page.getByText('Explorar catálogo', { exact: true }).count(), 0);
             assert.equal(await page.locator('.icon-notification').count(), 0);
+            if (file === 'termo_responsabilidade' && width === 320) {
+                assert.equal(await page.locator('.terms-list > li').count(), 7);
+                assert.ok(await page.evaluate(() => {
+                    const root = document.documentElement;
+                    root.style.fontSize = '200%';
+                    const fits = root.scrollWidth <= innerWidth;
+                    root.style.fontSize = '';
+                    return fits;
+                }));
+            }
             if (file === 'perfil') {
                 await page.locator('#ordersPreview').getByText('Devolvido em: 22/10/2026', { exact: true }).waitFor();
                 assert.match(await page.locator('#ordersPreview').innerText(), /Retirado em: 21\/10\/2026/);
@@ -109,15 +130,28 @@ try {
     assert.equal(await page.locator('.kanban-column').count(), 5);
     assert.equal(await page.locator('#ordersGrid .order-card').count(), 5);
     assert.equal(await page.locator('#ordersHistory').evaluate(node => node.open), false);
-    assert.equal(await page.locator('#historyGrid .order-card').count(), 12);
+    assert.equal(await page.locator('#historyPeriod').inputValue(), '30');
+    assert.equal(await page.locator('#historyGrid .order-card').count(), 8);
     assert.equal(await page.locator('.sino-img').count(), 0);
     await page.locator('#ordersHistory summary').focus();
     await page.keyboard.press('Enter');
-    await page.locator('#historyMore').click();
+    await page.locator('#historyPeriod').selectOption('all');
+    const historyPager = page.getByRole('navigation', { name: 'Páginas do histórico de pedidos' });
+    await historyPager.getByRole('button', { name: 'Exibir mais' }).click();
     assert.equal(await page.locator('#historyGrid .order-card').count(), 24);
-    await page.locator('#historyMore').click();
-    assert.equal(await page.locator('#historyGrid .order-card').count(), 28);
-    assert.equal(await page.locator('#historyMore').isVisible(), false);
+    await historyPager.getByRole('button', { name: 'Exibir menos' }).click();
+    assert.equal(await page.locator('#historyGrid .order-card').count(), 12);
+    const moreHistory = historyPager.getByRole('button', { name: 'Próxima' });
+    await moreHistory.click();
+    assert.equal(await page.locator('#historyGrid .order-card').count(), 12);
+    assert.equal(await page.locator('#historyGrid .order-card').first().getAttribute('data-order-id'), '112');
+    await moreHistory.click();
+    assert.equal(await page.locator('#historyGrid .order-card').count(), 4);
+    assert.equal(await moreHistory.isDisabled(), true);
+    const previousHistory = historyPager.getByRole('button', { name: 'Anterior' });
+    assert.ok(await previousHistory.evaluate(node => node === document.activeElement));
+    await page.keyboard.press('Enter');
+    assert.equal(await page.locator('#historyGrid .order-card').first().getAttribute('data-order-id'), '112');
     await page.locator('#historyStatus').selectOption('Expirado');
     assert.equal(await page.locator('#historyGrid .order-card').count(), 7);
     await page.locator('#historyPeriod').selectOption('1');
@@ -184,14 +218,120 @@ try {
     await page.getByRole('button', { name: /Pedido #505, Devolvido/ }).waitFor();
     assert.equal(returnRequests[1].returnItems[0].expectedReturned, 3);
     assert.equal(await page.locator('#ordersHistory').evaluate(node => node.open), true);
-    assert.equal(await page.locator('#historyGrid .order-card').count(), 29, 'Pedido concluído deve continuar visível mesmo após a primeira página');
+    assert.equal(await page.locator('#historyGrid .order-card').count(), 5, 'O histórico deve abrir na página do pedido concluído');
+    assert.ok(await page.locator('#historyGrid [data-order-id="505"]').evaluate(node => node === document.activeElement));
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
     await page.getByRole('button', { name: /Pedido #505, Devolvido/ }).click();
     assert.match(await page.locator('#modalSubtitle').innerText(), /Devolvido em:/);
     await page.keyboard.press('Escape');
     assert.equal(await page.evaluate(() => document.body.style.overflow), '');
+
+    managedOrders.push(...Array.from({ length: 600 }, (_, index) => ({
+        ...managedOrders[0], id_pedido: 16000 + index, usuario_nome: `Pessoa de volume ${index}`
+    })));
+    managedOrders.push(...Array.from({ length: 7 }, (_, index) => ({
+        ...order, id_pedido: 18000 + index, usuario_nome: 'Pessoa com pedido retirado', usuario_email: profile.email
+    })));
+    await page.reload();
+    const pending = page.getByRole('region', { name: 'Pendente', exact: true });
+    const pendingCards = pending.locator('.order-card');
+    await pendingCards.first().waitFor();
+    assert.equal(await pendingCards.count(), 3);
+    assert.equal(await pending.locator('.order-count').textContent(), '601');
+    const collapse = page.getByRole('button', { name: 'Recolher quadro' });
+    await collapse.focus();
+    await page.keyboard.press('Space');
+    assert.equal(await page.locator('#ordersGrid').isVisible(), false);
+    assert.ok(await page.locator('#ordersHistory summary').evaluate(node => node.getBoundingClientRect().bottom <= innerHeight));
+    await page.keyboard.press('Space');
+    const initialCards = await pendingCards.evaluateAll(cards => cards.map(card => card.dataset.orderId));
+    const firstCard = await pendingCards.first().elementHandle();
+    const showMore = pending.getByRole('button', { name: 'Mostrar mais', exact: true });
+    await showMore.click();
+    assert.deepEqual(await pendingCards.evaluateAll(cards => cards.map(card => card.dataset.orderId)), [
+        ...initialCards, '16002', '16003', '16004'
+    ]);
+    assert.ok(await firstCard.evaluate(card => card.isConnected));
+    assert.equal(await pending.getByRole('status').textContent(), '1–6 de 601');
+    await showMore.press('Enter');
+    assert.equal(await pendingCards.count(), 9);
+    await pending.getByRole('button', { name: 'Mostrar menos', exact: true }).press('Enter');
+    assert.deepEqual(await pendingCards.evaluateAll(cards => cards.map(card => card.dataset.orderId)), initialCards);
+    assert.ok(await showMore.evaluate(button => button === document.activeElement));
+    await page.getByRole('searchbox').fill('Pessoa de volume 599');
+    await pending.getByRole('button', { name: /Pedido #16599/ }).click();
+    assert.equal(await page.locator('#modalTitle').textContent(), 'Pedido #16599');
+    await page.keyboard.press('Escape');
+    await page.goto(`${base}/pages/pedidos.html?id_pedido=16599`);
+    await page.locator('#orderModal').waitFor();
+    assert.equal(await page.locator('#modalTitle').textContent(), 'Pedido #16599');
+    await page.keyboard.press('Escape');
+    assert.equal(await pendingCards.count(), 1);
+    assert.ok(await pendingCards.first().evaluate(node => node === document.activeElement));
+    await pending.getByRole('button', { name: 'Voltar ao início', exact: true }).click();
+    assert.deepEqual(await pendingCards.evaluateAll(cards => cards.map(card => card.dataset.orderId)), initialCards);
+
+    const pickedUp = page.getByRole('region', { name: 'Retirado', exact: true });
+    const pickedUpCards = pickedUp.locator('.order-card');
+    const showMorePickedUp = pickedUp.getByRole('button', { name: 'Mostrar mais', exact: true });
+    assert.equal(await pickedUpCards.count(), 3);
+    await showMorePickedUp.click();
+    assert.deepEqual(await pickedUpCards.evaluateAll(cards => cards.map(card => card.dataset.orderId)), [
+        '18000', '18001', '18002', '18003', '18004', '18005'
+    ]);
+    await showMorePickedUp.press('Enter');
+    assert.equal(await pickedUp.getByRole('status').textContent(), '1–7 de 7');
+    const showLessPickedUp = pickedUp.getByRole('button', { name: 'Mostrar menos', exact: true });
+    assert.ok(await showLessPickedUp.evaluate(button => button === document.activeElement));
+    await page.keyboard.press('Enter');
+    assert.equal(await pickedUpCards.count(), 3);
+    assert.ok(await showMorePickedUp.evaluate(button => button === document.activeElement));
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+
+    const batchIds = Array.from({ length: 105 }, (_, index) => 17000 + index);
+    managedOrders.push(...batchIds.map(id => ({ ...managedOrders[1], id_pedido: id, usuario_nome: 'Pessoa de lote' })));
+    await page.goto(`${base}/pages/pedidos.html`);
+    await page.getByRole('searchbox').fill('Pessoa de lote');
+    const approved = page.getByRole('region', { name: 'Aprovado', exact: true });
+    const advance = approved.getByRole('button', { name: /Avançar todos os pedidos/ });
+    page.once('dialog', dialog => dialog.accept());
+    await advance.click();
+    await page.locator('#orderBatchFeedback').filter({ hasText: '105 pedido(s) atualizado(s).' }).waitFor();
+    assert.deepEqual(batchRequests.map(body => body.orderIds.length), [100, 5]);
+    assert.deepEqual(batchRequests.flatMap(body => body.orderIds), batchIds);
+    assert.ok(batchRequests.every(body => body.action === 'start_separation'));
+    assert.equal(managedOrders.find(order => order.id_pedido === 502).status, 'Aprovado');
+
+    studentCart = Array.from({ length: 30 }, (_, index) => ({ ...item, id_produto: index + 1 }));
+    studentOrders = [order, ...Array.from({ length: 30 }, (_, index) => ({
+        ...order, id_pedido: index + 100, status: index === 29 ? 'Negado' : 'Devolvido',
+        data_pedido: index < 25 ? today : '2020-01-01'
+    }))];
+    await page.goto(`${base}/pages/seus-pedidos.html`);
+    const cartRows = page.locator('#cartItems .table-row');
+    await cartRows.first().waitFor();
+    assert.equal(await cartRows.count(), 6);
+    await page.getByRole('navigation', { name: 'Páginas do carrinho' }).getByRole('button', { name: 'Mostrar mais' }).click();
+    assert.equal(await cartRows.first().getAttribute('data-product-id'), '7');
+    assert.equal(await cartRows.count(), 6);
+    const studentHistory = page.locator('#orderHistory .history-card');
+    assert.equal(await studentHistory.count(), 12);
+    assert.equal(await page.locator('#studentHistoryPeriod').inputValue(), '30');
+    await historyPager.getByRole('button', { name: 'Exibir mais' }).click();
+    assert.equal(await studentHistory.count(), 24);
+    await historyPager.getByRole('button', { name: 'Exibir menos' }).click();
+    assert.equal(await studentHistory.count(), 12);
+    await historyPager.getByRole('button', { name: 'Próxima' }).click();
+    assert.match(await studentHistory.first().innerText(), /#112/);
+    await page.locator('#historyTabs [data-filter="Negado"]').click();
+    assert.equal(await studentHistory.count(), 0);
+    await page.locator('#studentHistoryPeriod').selectOption('all');
+    assert.equal(await studentHistory.count(), 1);
+    await studentHistory.first().click();
+    assert.equal(await page.locator('#modalNumPedido').textContent(), 'Pedido #129');
+    await page.keyboard.press('Escape');
     assert.deepEqual(errors, []);
-    console.log('OK: termo consistente, navegação útil, telas responsivas, modais por teclado, Kanban com histórico/filtros/busca/Ver mais e devoluções parciais com danos.');
+    console.log('OK: Kanban recolhível, paginação do quadro, históricos e carrinho, busca, modais por teclado e devoluções parciais com danos.');
 } finally {
     await browser?.close();
     server.close();

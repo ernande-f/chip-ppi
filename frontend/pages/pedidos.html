@@ -31,6 +31,7 @@
             </div>
         </header>
 
+        <main>
         <section class="page-header">
             <h1>Pedidos</h1>
             <p>Acompanhe as solicitações, retiradas e devoluções do laboratório.</p>
@@ -40,10 +41,14 @@
 
         <div class="board-heading">
             <h2>Em andamento <span class="order-count" id="activeOrderCount">0</span></h2>
-            <p class="tab-note" id="tabNote">Todas as etapas ativas ficam neste quadro. Deslize para ver as etapas e abra um pedido para consultar os detalhes e as ações.</p>
+            <button class="board-toggle" id="toggleOrdersBoard" type="button" aria-expanded="true" aria-controls="ordersBoard">Recolher quadro</button>
         </div>
         <p class="orders-summary" id="ordersSummary" role="status">Carregando pedidos…</p>
-        <section class="orders-grid kanban-board" id="ordersGrid" aria-label="Quadro de pedidos em andamento" aria-describedby="tabNote" tabindex="0"></section>
+        <p class="orders-summary batch-feedback" id="orderBatchFeedback" role="status" tabindex="-1"></p>
+        <div id="ordersBoard">
+            <p class="tab-note" id="tabNote">Deslize para ver as etapas. Arraste um cartão para avançá-lo ou abra o pedido para consultar as ações.</p>
+            <section class="orders-grid kanban-board" id="ordersGrid" aria-label="Quadro de pedidos em andamento" aria-describedby="tabNote" tabindex="0"></section>
+        </div>
 
         <details class="orders-history" id="ordersHistory">
             <summary>Histórico de pedidos <span class="order-count" id="historyOrderCount">0</span></summary>
@@ -54,7 +59,7 @@
                         <option value="all">Todo o período</option>
                         <option value="1">Hoje</option>
                         <option value="7">Últimos 7 dias</option>
-                        <option value="30">Últimos 30 dias</option>
+                        <option value="30" selected>Últimos 30 dias</option>
                         <option value="90">Últimos 90 dias</option>
                     </select>
                 </label>
@@ -70,8 +75,8 @@
             </div>
             <p class="orders-summary" id="historySummary" role="status"></p>
             <div class="history-grid" id="historyGrid" aria-label="Pedidos do histórico"></div>
-            <button class="history-more" id="historyMore" type="button" hidden>Ver mais pedidos</button>
         </details>
+        </main>
     </div>
 
     <div class="modal-overlay" id="orderModal" role="dialog" aria-modal="true" aria-labelledby="modalTitle">

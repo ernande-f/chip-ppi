@@ -11,6 +11,7 @@ import {
     normalizeLoanDuration,
     normalizeReturnItems,
     normalizeReturnNotes,
+    normalizeBatchOrderIds,
     normalizeRenewalJustification,
     validateRenewalDate,
     validatePickupDeadline,
@@ -19,7 +20,7 @@ import {
 } from './orderRules.js';
 import { enqueueNotification, enqueueStaffNotification } from './notificationService.js';
 import { applyLateReturnPenalty } from './accountService.js';
-import { assertAccountIsActive } from './accountValidation.js';
+import { AccountAccessError, assertAccountIsActive } from './accountValidation.js';
 import { recordInventoryUsage } from './inventoryUsage.js';
 
 export class OrderNotFoundError extends Error {}
@@ -689,11 +690,57 @@ export async function transitionOrder(actorUserId, orderId, action, { reason, ip
     const normalizedReason = validateTransitionReason(action, reason);
     const normalizedReturnNotes = action === ORDER_ACTION.REGISTER_RETURN ? normalizeReturnNotes(returnNotes) : null;
     await expireUncollectedOrders();
+    return applyOrderTransition(normalizedActorUserId, normalizedOrderId, action, { normalizedReason, ip, returnItems, normalizedReturnNotes });
+}
 
+export async function transitionOrdersInBatch(actorUserId, orderIds, action, { ip } = {}) {
+    if (![ORDER_ACTION.START_SEPARATION, ORDER_ACTION.MARK_READY, ORDER_ACTION.CONFIRM_PICKUP].includes(action)) {
+        throw new OrderValidationError('Esta etapa deve ser registrada individualmente.');
+    }
+    const ids = normalizeBatchOrderIds(orderIds);
+    const actor = normalizeId(actorUserId, 'Usuário');
+    await expireUncollectedOrders();
+
+    const outcome = { atualizados: 0, ignorados: 0, motivo: '' };
+    for (const id of ids) {
+        try {
+            await applyOrderTransition(actor, id, action, { ip, includeDetails: false });
+            outcome.atualizados++;
+        } catch (error) {
+            if (!(error instanceof OrderValidationError || error instanceof OrderConflictError || error instanceof OrderNotFoundError)) throw error;
+            outcome.ignorados++;
+            outcome.motivo ||= error.message;
+        }
+    }
+    return outcome;
+}
+
+async function assertManagementActor(db, actorUserId) {
+    // Leitura sem trava exclusiva em READ COMMITTED evita deadlock com lockOrderUsers e reflete bloqueios/rebaixamentos commitados.
+    const [actor] = await db`
+        SELECT
+            id_usuario,
+            nivel_acesso,
+            status_conta,
+            bloqueio_automatico_ate,
+            (bloqueio_automatico_ate IS NOT NULL AND bloqueio_automatico_ate > current_date) AS bloqueio_automatico_ativo
+        FROM usuario
+        WHERE id_usuario = ${actorUserId}
+    `;
+    assertAccountIsActive(actor);
+    if (actor.nivel_acesso !== 1 && actor.nivel_acesso !== 2) {
+        throw new AccountAccessError('Acesso negado.');
+    }
+}
+
+async function applyOrderTransition(normalizedActorUserId, normalizedOrderId, action, {
+    normalizedReason = null, ip, returnItems, normalizedReturnNotes = null, includeDetails = true
+}) {
     return sql.begin(async (db) => {
         if (action === ORDER_ACTION.REGISTER_RETURN) {
             await lockOrderUsers(db, normalizedOrderId, normalizedActorUserId);
         }
+        await assertManagementActor(db, normalizedActorUserId);
         const [order] = await db`
             SELECT
                 pedido.id_pedido,
@@ -719,7 +766,13 @@ export async function transitionOrder(actorUserId, orderId, action, { reason, ip
         }
 
         let nextStatus = getNextOrderStatus(order.status, action);
-        if (action === ORDER_ACTION.CONFIRM_PICKUP) validatePickupDeadline(order.data_aprovacao, order.today);
+        if (
+            action === ORDER_ACTION.START_SEPARATION
+            || action === ORDER_ACTION.MARK_READY
+            || action === ORDER_ACTION.CONFIRM_PICKUP
+        ) {
+            validatePickupDeadline(order.data_aprovacao, order.today);
+        }
         let previousItems, nextItems, receivedItems, inventoryItems;
         if (action === ORDER_ACTION.REGISTER_RETURN) {
             const items = await getLockedOrderItems(db, normalizedOrderId);
@@ -825,6 +878,6 @@ export async function transitionOrder(actorUserId, orderId, action, { reason, ip
         if (messages[action]) await enqueueNotification(db, { userId: order.id_usuario,
             eventKey: `pedido:${normalizedOrderId}:${action}:${auditId}`, message: messages[action], href: `/pedidos?id_pedido=${normalizedOrderId}` });
 
-        return getOrderById(db, normalizedOrderId);
+        if (includeDetails) return getOrderById(db, normalizedOrderId);
     });
 }
