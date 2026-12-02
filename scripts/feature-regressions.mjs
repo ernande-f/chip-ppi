@@ -23,7 +23,7 @@ try {
     const setup = await db.reserve();
     try {
         await setup.unsafe(await readFile('database/schema.sql', 'utf8'));
-        for (const migration of ['google_login', 'reservations', 'google_only', 'indexes', 'session_version', 'pickup_deadline', 'return_conditions', 'loan_renewals', 'user_management', 'notifications', 'inventory_usage', 'remove_cpf']) await setup.unsafe(await readFile(`database/migrations/${migration}.sql`, 'utf8'));
+        for (const migration of ['google_login', 'reservations', 'google_only', 'indexes', 'session_version', 'pickup_deadline', 'return_conditions', 'loan_renewals', 'user_management', 'notifications', 'inventory_usage', 'remove_cpf', 'report_indexes']) await setup.unsafe(await readFile(`database/migrations/${migration}.sql`, 'utf8'));
     } finally { setup.release(); }
     const { upsertGoogleUserProfile } = await import('../backend/services/userProfile.js');
     const { createSessionToken } = await import('../backend/services/sessionAuth.js');
@@ -55,7 +55,8 @@ try {
     const request = (path, user, method = 'GET', body) => fetch(base + path, { method, headers: { Origin: base,
         ...(user ? { Authorization: `Bearer ${tokenFor(user)}` } : {}), ...(body === undefined ? {} : { 'Content-Type': 'application/json' }) },
         ...(body === undefined ? {} : { body: JSON.stringify(body) }), redirect: 'manual' });
-    for (const path of ['/api/gestao/usuarios', '/api/gestao/relatorios', '/api/gestao/relatorios/exportar.csv']) {
+    for (const path of ['/api/gestao/usuarios', '/api/gestao/relatorios', '/api/gestao/relatorios/exportar.csv',
+        '/api/gestao/relatorios/exportar.xlsx', '/api/gestao/relatorios/exportar.pdf']) {
         assert.equal((await request(path)).status, 401);
         assert.equal((await request(path, student)).status, 403);
         assert.equal((await request(path, tech)).status, 200);
@@ -105,6 +106,9 @@ try {
                     return fits;
                 }), `${file} em 320px com texto a 200%`);
             }
+            if (width === 390 && file === 'notificacoes.html') {
+                await page.screenshot({ path: join(artifacts, 'notifications-mobile.png'), fullPage: true });
+            }
         }
     }
     await page.locator('#contrastToggle').click();
@@ -124,7 +128,7 @@ try {
     await page.goto(`${base}/notificacoes.html`);
     await page.locator('.notification-card').first().waitFor();
     await page.getByRole('button', { name: 'Marcar todas como lidas' }).click();
-    await page.locator('#notificationStatus').getByText('0 notificação(ões) não lida(s).', { exact: true }).waitFor();
+    await page.locator('#notificationStatus').getByText('Todas as notificações foram lidas.', { exact: true }).waitFor();
     await page.screenshot({ path: join(artifacts, 'notifications.png'), fullPage: true });
     assert.equal((await request('/api/notificacoes', student).then(response => response.json())).nao_lidas, 0);
     assert.deepEqual(errors, []);

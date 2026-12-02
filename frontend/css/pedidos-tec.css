@@ -144,7 +144,7 @@ body {
 
 .header-divider {
     border: none;
-    border-top: 1px solid var(--border-light);
+    /* border-top: 1px solid var(--border-light); */
     margin: 8px 0 24px;
 }
 
@@ -619,7 +619,7 @@ button:disabled { opacity: 0.55; cursor: not-allowed; }
 }
 .renewal-badge { margin: 12px 0 0; font-weight: 700; font-size: 0.85rem; color: #624000; border-left: 3px solid currentColor; padding-left: 8px; }
 .managed-renewals:empty, #renewalDecisionFeedback:empty { display: none; }
-.managed-renewals { margin-top: 20px; border-top: 1px solid var(--border-light); }
+.managed-renewals { margin-top: 20px; /* border-top: 1px solid var(--border-light);*/  }
 .renewal-record { padding: 16px 0; line-height: 1.5; border-bottom: 1px solid var(--border-light); overflow-wrap: anywhere; }
 .renewal-record label { display: block; font-size: 0.9rem; font-weight: 600; }
 .renewal-record textarea { box-sizing: border-box; display: block; width: 100%; min-height: 44px; margin-top: 6px; padding: 10px; font: inherit; color: var(--text-dark); background: #fff; border: 1px solid #888; border-radius: 8px; }

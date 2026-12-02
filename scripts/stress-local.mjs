@@ -112,14 +112,13 @@ try {
     await page.locator('#reportContent').waitFor({ state: 'visible' });
     const reportMs = Math.round(performance.now() - reportStart);
     const reportRows = await page.locator('#reportContent tbody tr').count();
-    assert.ok(reportRows <= 8 * 12, 'O relatório só deve montar uma página de cada tabela.');
+    assert.ok(reportRows <= 130, 'O relatório só deve montar uma página de cada tabela e os comparativos fixos.');
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
     await page.screenshot({ path: join(artifacts, 'relatorios-390.png'), fullPage: true });
-    const unused = page.locator('.report-table').filter({ has: page.locator('#reportUnusedItems') });
     if (relatorio.utilizacao.sem_emprestimo.length > 12) {
-        assert.equal(await page.locator('#reportUnusedItems').isVisible(), false);
-        await unused.locator('summary').click();
-        await unused.getByRole('button', { name: 'Mostrar mais' }).click();
+        await page.getByRole('tab', { name: 'Uso do acervo' }).click();
+        assert.equal(await page.locator('#reportUnusedItems tr').count(), 12);
+        await page.locator('#pagerUnused').getByRole('button', { name: 'Mostrar mais' }).click();
         assert.equal(await page.locator('#reportUnusedItems tr:first-child td:first-child').textContent(), relatorio.utilizacao.sem_emprestimo[12].nome);
     }
     assert.deepEqual(errors, []);
