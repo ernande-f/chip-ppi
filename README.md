@@ -71,6 +71,8 @@ Cadastro por senha, LDAP/SIGAA e recuperação de senha deixaram de ser entradas
 
 O CHIP não utiliza CPF: o campo foi removido das telas, APIs e schema por decisão de 22/10/2026. `npm run db:setup` aplica `remove_cpf.sql`, que exclui a coluna e seus valores existentes, além de remover campos com esse nome dos objetos e arrays JSON de auditoria. A cópia de instalações antigas descarta o campo e esses registros estruturados antes de inseri-los no destino. Nome, e-mail institucional, permissões e histórico de pedidos são preservados. Backups externos anteriores não são regravados; ao restaurar uma versão antiga, reaplique as migrações antes de iniciar o sistema.
 
+Para adequação à LGPD, a rotina de retenção automática de dados (`dataRetention.js` e `data_retention.sql`, controlada por `DATA_RETENTION_ENABLED`, desativada por padrão até validação de backup e do marco de inatividade) expurga logs de auditoria após 5 anos preservando devoluções históricas em `devolucao_historica`, e anonimiza contas inativas há mais de 2 anos sem pedidos em aberto (nem entrega de e-mail em andamento), protegendo o último administrador ativo.
+
 ## Migrar dados existentes para PostgreSQL local
 
 Os scripts abaixo não foram configurados para executar automaticamente sobre o banco atual. Faça backup da origem e pause as gravações durante a cópia e a troca de conexão.
@@ -92,7 +94,7 @@ A cópia usa uma leitura consistente da origem e uma transação no destino; pre
 node scripts/localize-product-images.mjs
 ```
 
-O script troca cada URL antiga por sua imagem no banco local somente após baixar e validar a resposta. Pode ser reexecutado após uma falha e não apaga as imagens de origem. `SUPABASE_URL` é exclusiva da migração e deve ser removida após concluí-la. Fotos novas ficam no PostgreSQL como data URLs, limitadas a 2 MB por imagem; o backup do banco inclui essas imagens.
+O script troca cada URL antiga por sua imagem no banco local somente após baixar e validar a resposta. Pode ser reexecutado após uma falha e não apaga as imagens de origem. `SUPABASE_URL` é exclusiva da migração e deve ser removida após concluí-la. Fotos enviadas (JPG, PNG ou WebP de até 5 MB) são validadas e convertidas pelo `sharp` em variantes WebP otimizadas (`800×800` e miniatura `320×320`) armazenadas no PostgreSQL e servidas por `/api/produtos/:id/foto` (ou `?size=thumb` para a miniatura), com nomes de itens únicos sem distinção de maiúsculas/minúsculas; o backup do banco inclui essas imagens.
 
 5. Confira contagens, catálogo, fotos, perfis e fluxo de pedidos. Execute `npm run db:check` e `npm run doctor`, configure Google e coloque o destino em uso. Remova `SOURCE_DATABASE_URL` e as variáveis do serviço antigo após a conferência.
 
@@ -157,6 +159,9 @@ TEST_DATABASE_URL=postgresql://USUARIO:SENHA@127.0.0.1:5432/postgres npm run tes
 TEST_DATABASE_URL=postgresql://USUARIO:SENHA@127.0.0.1:5432/postgres npm run test:reports
 TEST_DATABASE_URL=postgresql://USUARIO:SENHA@127.0.0.1:5432/postgres npm run test:notifications
 TEST_DATABASE_URL=postgresql://USUARIO:SENHA@127.0.0.1:5432/postgres npm run test:features
+TEST_DATABASE_URL=postgresql://USUARIO:SENHA@127.0.0.1:5432/postgres npm run test:products
+TEST_DATABASE_URL=postgresql://USUARIO:SENHA@127.0.0.1:5432/postgres npm run test:retention
+TEST_DATABASE_URL=postgresql://USUARIO:SENHA@127.0.0.1:5432/postgres npm run test:rate-limit
 npm run test:loans:ui
 npm run test:accounts:ui
 ```

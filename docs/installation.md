@@ -88,6 +88,12 @@ Essa chave assina as sessões locais. Mudar a chave encerra as sessões existent
 
 `HOST=127.0.0.1` mantém o processo acessível na própria máquina. No servidor, um proxy HTTPS deve encaminhar as requisições para esse endereço. `APP_URL` é o endereço usado no navegador e não deve conter um caminho adicional.
 
+Variáveis opcionais disponíveis em `.env.example` (com seus valores padrão):
+
+- `ACCOUNT_RATE_LIMIT_MAX=500`: limite de requisições por conta autenticada a cada 15 minutos (separado da cota por IP `GLOBAL_RATE_LIMIT_MAX=500` e dos inícios de login `AUTH_RATE_LIMIT_MAX=100`).
+- `IMAGE_RATE_LIMIT_MAX=2000`: limite por IP a cada 15 minutos para leitura pública de fotos de produtos (`GET`/`HEAD /api/produtos/:id/foto`).
+- `DATA_RETENTION_ENABLED=false`: controla a rotina automática de retenção de dados e anonimização LGPD (`dataRetention.js`). Mantenha `false` até validar o backup e o marco de inatividade das contas legadas definido na migração `data_retention.sql`.
+
 ## 4. Configurar Google OAuth
 
 No Google Cloud, configure a audiência/tela de consentimento e crie um cliente OAuth do tipo **Aplicativo da Web**. Cadastre as URIs de retorno necessárias:
@@ -158,7 +164,7 @@ server {
     server_name chip.escola.edu.br;
     ssl_certificate /CAMINHO/DO/CERTIFICADO/fullchain.pem;
     ssl_certificate_key /CAMINHO/DO/CERTIFICADO/privkey.pem;
-    client_max_body_size 3m;
+    client_max_body_size 10m;
 
     location / {
         proxy_pass http://127.0.0.1:3000;
@@ -169,7 +175,7 @@ server {
 }
 ```
 
-O exemplo substitui os cabeçalhos recebidos do navegador para permitir ao aplicativo reconhecer HTTPS e o IP do usuário. [Referência Nginx](https://nginx.org/en/docs/http/ngx_http_proxy_module.html#proxy_set_header). Valide com `sudo nginx -t` antes de recarregar. Mantenha a porta 3000 e a porta do banco internas.
+O exemplo substitui os cabeçalhos recebidos do navegador para permitir ao aplicativo reconhecer HTTPS e o IP do usuário. [Referência Nginx](https://nginx.org/en/docs/http/ngx_http_proxy_module.html#proxy_set_header). `client_max_body_size 10m;` comporta o limite JSON de `8mb` utilizado pelo backend no envio em base64 de fotos de até 5 MB. Valide com `sudo nginx -t` antes de recarregar. Mantenha a porta 3000 e a porta do banco internas.
 
 Para manter o processo iniciado no Linux, crie uma conta de serviço `chip` e coloque o projeto em `/opt/chip-ppi`, com `.env` acessível a essa conta. Instale dependências e aplique o setup antes de ativar o serviço. Exemplo de `/etc/systemd/system/chip.service`:
 
@@ -263,5 +269,5 @@ Execute os comandos do projeto com a conta responsável pelos arquivos. `git pul
 | `redirect_uri_mismatch` | Cadastre exatamente `APP_URL/api/auth/google/callback` no Google. |
 | Domínio recusado | Confira `GOOGLE_ALLOWED_DOMAINS` e a organização Workspace da conta. |
 | Repetição de redirecionamento HTTPS | Confira `APP_URL`, `TRUST_PROXY` e `X-Forwarded-Proto` do proxy. |
-| Erro 413 ao cadastrar foto | Foto deve ter até 2 MB; o proxy precisa aceitar até 3 MB de JSON. |
+| Erro 413 ao cadastrar foto | Foto deve ter até 5 MB (JPG, PNG ou WebP); o backend aceita até 8 MB de JSON e o proxy precisa aceitar pelo menos esse tamanho (`client_max_body_size 10m;` no Nginx). |
 | Registros antigos ausentes | Setup cria o schema; a cópia da origem e das imagens é separada. |
