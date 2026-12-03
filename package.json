@@ -10,8 +10,8 @@
     "dev": "node --watch backend/server.js",
     "test": "node --test",
     "dev:local": "node --env-file=.env.local --watch backend/server.js",
-    "db:setup": "node scripts/apply-migration.mjs database/schema.sql database/migrations/google_login.sql database/migrations/reservations.sql database/migrations/google_only.sql database/migrations/indexes.sql database/migrations/session_version.sql database/migrations/pickup_deadline.sql database/migrations/return_conditions.sql database/migrations/loan_renewals.sql database/migrations/user_management.sql database/migrations/notifications.sql database/migrations/inventory_usage.sql database/migrations/remove_cpf.sql database/migrations/report_indexes.sql",
-    "db:setup:local": "node --env-file=.env.local scripts/apply-migration.mjs database/schema.sql database/migrations/google_login.sql database/migrations/reservations.sql database/migrations/google_only.sql database/migrations/indexes.sql database/migrations/session_version.sql database/migrations/pickup_deadline.sql database/migrations/return_conditions.sql database/migrations/loan_renewals.sql database/migrations/user_management.sql database/migrations/notifications.sql database/migrations/inventory_usage.sql database/migrations/remove_cpf.sql database/migrations/report_indexes.sql",
+    "db:setup": "node scripts/apply-migration.mjs --all",
+    "db:setup:local": "node --env-file=.env.local scripts/apply-migration.mjs --all",
     "db:check": "node scripts/check-database.mjs",
     "doctor": "node scripts/doctor.mjs",
     "test:local": "node scripts/smoke-local.mjs",
@@ -25,7 +25,10 @@
     "test:accounts:ui": "node scripts/account-ui-regressions.mjs",
     "test:reports": "node scripts/report-regressions.mjs",
     "test:notifications": "node scripts/notification-regressions.mjs",
-    "test:features": "node scripts/feature-regressions.mjs"
+    "test:features": "node scripts/feature-regressions.mjs",
+    "test:rate-limit": "node scripts/rate-limit-regressions.mjs",
+    "test:retention": "node scripts/retention-regressions.mjs",
+    "test:products": "node scripts/product-regressions.mjs"
   },
   "dependencies": {
     "cookie-parser": "^1.4.7",
@@ -36,7 +39,8 @@
     "helmet": "^8.1.0",
     "jsonwebtoken": "^9.0.3",
     "pdfkit": "^0.21.0",
-    "postgres": "^3.4.8"
+    "postgres": "^3.4.8",
+    "sharp": "^0.35.5"
   },
   "devDependencies": {
     "playwright": "^1.65.2"

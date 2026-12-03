@@ -9,7 +9,7 @@ const users = 3_000;
 const orders = 30_000;
 const notifications = 60_000;
 const audits = 100_000;
-const tables = ['notificacao_email', 'notificar', 'notificacao', 'penalidade_atraso', 'renovacao_pedido',
+const tables = ['notificacao_email', 'notificar', 'notificacao', 'penalidade_atraso', 'renovacao_pedido', 'devolucao_historica',
     'renovacao', 'historico_uso_estoque', 'log_auditoria', 'lista_de_desejos', 'contem_lista',
     'pedido', 'categorizar', 'produto', 'categoria', 'usuario', 'status_pedido', 'status_produto'];
 

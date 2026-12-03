@@ -2,6 +2,8 @@ import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import postgres from 'postgres';
+import { applySchema } from './schema-files.mjs';
+import { TEST_PRODUCT_PHOTO } from './fixtures/product-photo.mjs';
 
 const adminUrl = process.env.TEST_DATABASE_URL;
 if (!adminUrl || !['localhost', '127.0.0.1'].includes(new URL(adminUrl).hostname)) {
@@ -21,10 +23,7 @@ try {
     locks = postgres(url.href, { max: 1, onnotice() {} });
     const setup = await db.reserve();
     try {
-        await setup.unsafe(await readFile(new URL('../database/schema.sql', import.meta.url), 'utf8'));
-        for (const migration of ['google_login', 'reservations', 'google_only', 'indexes', 'session_version', 'pickup_deadline', 'return_conditions', 'loan_renewals', 'user_management', 'notifications', 'inventory_usage', 'remove_cpf', 'report_indexes']) {
-            await setup.unsafe(await readFile(new URL(`../database/migrations/${migration}.sql`, import.meta.url), 'utf8'));
-        }
+        await applySchema(setup);
     } finally { setup.release(); }
     const { upsertGoogleUserProfile } = await import('../backend/services/userProfile.js');
     const { createProduct, updateProduct } = await import('../backend/services/productService.js');
@@ -52,7 +51,7 @@ try {
     assert.deepEqual([...await usage(legacy.id_produto)], [{ disponiveis: 0, reservadas: 0, emprestadas: 2, origem: 'inicio' }]);
     const [baseline] = await db`SELECT registrado_em FROM historico_uso_estoque WHERE id_produto = ${legacy.id_produto}`;
     assert.ok(baseline.registrado_em >= beforeBaseline.instante, 'O início do histórico observa agora e não inventa datas passadas');
-    const product = await createProduct({ nome: 'Kit de testes', descricao_produto: 'Regressões de pedidos', estoque_total: 8, foto_produto: 'data:image/png;base64,AA==', categorias: ['Teste'] });
+    const product = await createProduct({ nome: 'Kit de testes', descricao_produto: 'Regressões de pedidos', estoque_total: 8, foto_produto: TEST_PRODUCT_PHOTO, categorias: ['Teste'] });
     await updateProduct(product.id_produto, { descricao_produto: 'Descrição atualizada sem alterar estoque' });
     assert.deepEqual([...await usage(product.id_produto)], [{ disponiveis: 8, reservadas: 0, emprestadas: 0, origem: 'cadastro' }]);
     const options = { durationDays: 7, acceptedTerms: true, termsVersion: CURRENT_TERMS_VERSION };
@@ -130,7 +129,7 @@ try {
     assert.equal((await checkoutFirst).itens[0].qnt_solicitada, 1);
     await editRejected;
 
-    const archived = await createProduct({ nome: 'Item arquivado', descricao_produto: 'Devolução preserva arquivamento', estoque_total: 1, foto_produto: 'data:image/png;base64,AA==', categorias: ['Teste'] });
+    const archived = await createProduct({ nome: 'Item arquivado', descricao_produto: 'Devolução preserva arquivamento', estoque_total: 1, foto_produto: TEST_PRODUCT_PHOTO, categorias: ['Teste'] });
     await addCartItem(student.id_usuario, archived.id_produto, 1);
     const archivedOrder = await checkoutCart(student.id_usuario, options);
     for (const action of ['approve', 'start_separation', 'mark_ready', 'confirm_pickup']) {
@@ -141,7 +140,7 @@ try {
     const [restoredArchive] = await db`SELECT estoque_total, status_produto FROM produto JOIN status_produto USING (id_statusproduto) WHERE id_produto = ${archived.id_produto}`;
     assert.equal(restoredArchive.estoque_total, 1);
     assert.equal(restoredArchive.status_produto, 'Arquivado');
-    const partialProduct = await createProduct({ nome: 'Kit parcial', descricao_produto: 'Conferência de unidades com danos', estoque_total: 5, foto_produto: 'data:image/png;base64,AA==', categorias: ['Teste'] });
+    const partialProduct = await createProduct({ nome: 'Kit parcial', descricao_produto: 'Conferência de unidades com danos', estoque_total: 5, foto_produto: TEST_PRODUCT_PHOTO, categorias: ['Teste'] });
     await addCartItem(student.id_usuario, partialProduct.id_produto, 4);
     await addCartItem(student.id_usuario, product.id_produto, 1);
     const partialOrder = await checkoutCart(student.id_usuario, options);
@@ -190,7 +189,7 @@ try {
         { disponiveis: 3, reservadas: 0, emprestadas: 0, origem: 'pedido:register_return' }
     ], 'Danificadas saem do empréstimo sem somar ao disponível e reenvios não gravam histórico');
 
-    const capacity = await createProduct({ nome: 'Kit de capacidade', descricao_produto: 'Histórico de empréstimo de toda a capacidade', estoque_total: 2, foto_produto: 'data:image/png;base64,AA==', categorias: ['Teste'] });
+    const capacity = await createProduct({ nome: 'Kit de capacidade', descricao_produto: 'Histórico de empréstimo de toda a capacidade', estoque_total: 2, foto_produto: TEST_PRODUCT_PHOTO, categorias: ['Teste'] });
     await addCartItem(student.id_usuario, capacity.id_produto, 2);
     const capacityOrder = await checkoutCart(student.id_usuario, options);
     for (const action of ['approve', 'start_separation', 'mark_ready', 'confirm_pickup']) await transitionOrder(tech.id_usuario, capacityOrder.id_pedido, action);
@@ -198,8 +197,8 @@ try {
         returnItems: [{ productId: capacity.id_produto, quantity: 1, damagedQuantity: 1, expectedReturned: 0 }]
     });
     assert.deepEqual((await usage(capacity.id_produto)).slice(-2).map(row => [row.disponiveis, row.reservadas, row.emprestadas]), [[0, 0, 2], [0, 0, 1]], 'Danos podem manter o estoque totalmente emprestado, sem criar nova entrada');
-    await updateProduct(capacity.id_produto, { estoque_total: 2 });
-    await updateProduct(capacity.id_produto, { estoque_total: 0 });
+    await updateProduct(capacity.id_produto, { estoque_total: 2, estoque_anterior: 0 });
+    await updateProduct(capacity.id_produto, { estoque_total: 0, estoque_anterior: 2 });
     const beforeArchive = [...await usage(capacity.id_produto)];
     await updateProduct(capacity.id_produto, { archived: true });
     await updateProduct(capacity.id_produto, { archived: false });
@@ -225,7 +224,7 @@ try {
         assert.deepEqual((await usage(capacity.id_produto)).at(-1), { disponiveis: 1, reservadas: 0, emprestadas: 0, origem: `pedido:${ending}` });
     }
 
-    const shared = await createProduct({ nome: 'Kit compartilhado', descricao_produto: 'Concorrência de registro do uso de estoque', estoque_total: 3, foto_produto: 'data:image/png;base64,AA==', categorias: ['Teste'] });
+    const shared = await createProduct({ nome: 'Kit compartilhado', descricao_produto: 'Concorrência de registro do uso de estoque', estoque_total: 3, foto_produto: TEST_PRODUCT_PHOTO, categorias: ['Teste'] });
     await Promise.all([student, tech].map(user => addCartItem(user.id_usuario, shared.id_produto, 1)));
     const concurrent = await Promise.all([student, tech].map(user => checkoutCart(user.id_usuario, options)));
     for (const action of ['approve', 'start_separation', 'mark_ready', 'confirm_pickup', 'register_return']) {
@@ -239,7 +238,7 @@ try {
     const batchRequester = await upsertGoogleUserProfile({ sub: 'regression-batch-student', email: 'batch@aluno.iffar.edu.br', name: 'Solicitante Lote' });
     const batchOperator = await upsertGoogleUserProfile({ sub: 'regression-batch-operator', email: 'batch.op@iffarroupilha.edu.br', name: 'Operador Lote' });
     await db`UPDATE usuario SET nivel_acesso = 1 WHERE id_usuario = ${batchOperator.id_usuario}`;
-    const batchProduct = await createProduct({ nome: 'Kit lote operador', descricao_produto: 'Revalidação de operador em lote', estoque_total: 10, foto_produto: 'data:image/png;base64,AA==', categorias: ['Teste'] });
+    const batchProduct = await createProduct({ nome: 'Kit lote operador', descricao_produto: 'Revalidação de operador em lote', estoque_total: 10, foto_produto: TEST_PRODUCT_PHOTO, categorias: ['Teste'] });
     const batchOrders = [];
     for (let index = 0; index < 3; index++) {
         await addCartItem(batchRequester.id_usuario, batchProduct.id_produto, 1);
@@ -349,7 +348,7 @@ try {
         );
     }
 
-    const deadlineProduct = await createProduct({ nome: 'Kit prazo retirada', descricao_produto: 'Validação de lote e prazo de retirada', estoque_total: 20, foto_produto: 'data:image/png;base64,AA==', categorias: ['Teste'] });
+    const deadlineProduct = await createProduct({ nome: 'Kit prazo retirada', descricao_produto: 'Validação de lote e prazo de retirada', estoque_total: 20, foto_produto: TEST_PRODUCT_PHOTO, categorias: ['Teste'] });
     let deadlineSeq = 0;
     const createOrderAt = async (steps = []) => {
         const seq = ++deadlineSeq;

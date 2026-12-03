@@ -1,5 +1,6 @@
 import sql from '../db.js';
 import { recordInventoryUsage } from './inventoryUsage.js';
+import { decodeProductImage, legacyPhotoHref, webpVariant } from './productImages.js';
 
 export class ProductValidationError extends Error {}
 export class ProductConflictError extends Error {}
@@ -12,6 +13,7 @@ const STATUS = {
 };
 
 let _statusCache = null;
+const pendingLegacyPhotos = new Map();
 
 function normalizeText(value) {
     return typeof value === 'string' ? value.trim() : '';
@@ -28,9 +30,9 @@ function normalizeId(value) {
 }
 
 function normalizeQuantity(value) {
-    const quantity = Number(value);
+    const quantity = typeof value === 'string' && /^\d+$/.test(value) ? Number(value) : value;
 
-    if (!Number.isInteger(quantity) || quantity < 0) {
+    if (!Number.isInteger(quantity) || quantity < 0 || quantity > 2_147_483_647) {
         throw new ProductValidationError('Informe uma quantidade inteira igual ou maior que zero.');
     }
 
@@ -58,20 +60,18 @@ function normalizeCategories(categories) {
     return [...unique.values()];
 }
 
-function isSupportedPhoto(value) {
-    if (/^data:image\/(png|jpe?g|webp|gif);base64,/i.test(value)) {
-        return true;
-    }
-
+async function prepareProductPhotos(upload) {
+    if (!upload) return null;
     try {
-        const url = new URL(value);
-        return url.protocol === 'https:' || url.protocol === 'http:';
+        const [foto_webp, foto_miniatura] = await Promise.all([webpVariant(upload, 800), webpVariant(upload, 320)]);
+        return { foto_webp, foto_miniatura };
     } catch {
-        return false;
+        throw new ProductValidationError('Não foi possível ler a foto. Verifique o formato e selecione uma imagem válida.');
     }
 }
 
 function normalizeProductData(data, { partial = false } = {}) {
+    if (!data || typeof data !== 'object' || Array.isArray(data)) throw new ProductValidationError('Informe os dados do item.');
     const nome = normalizeText(data.nome);
     const descricaoProduto = normalizeText(data.descricao_produto);
     const cor = normalizeText(data.cor);
@@ -96,21 +96,22 @@ function normalizeProductData(data, { partial = false } = {}) {
         }
     }
 
-    if (!partial || data.estoque_total !== undefined) {
-        normalizeQuantity(data.estoque_total);
+    const estoque = !partial || data.estoque_total !== undefined ? normalizeQuantity(data.estoque_total) : undefined;
+    if (partial && estoque !== undefined && data.estoque_anterior === undefined) {
+        throw new ProductValidationError('Reabra o item para conferir o saldo antes de ajustar o estoque.');
     }
+    const estoqueAnterior = partial && estoque !== undefined ? normalizeQuantity(data.estoque_anterior) : undefined;
+    let upload;
 
     if (!partial || data.foto_produto !== undefined) {
         if (!fotoProduto) {
             throw new ProductValidationError('Adicione uma foto do item.');
         }
 
-        if (fotoProduto.length > 3_000_000) {
-            throw new ProductValidationError('A foto é muito grande. Envie uma imagem de até 2 MB.');
-        }
-
-        if (!isSupportedPhoto(fotoProduto)) {
-            throw new ProductValidationError('Envie uma imagem válida em PNG, JPEG, WEBP ou GIF.');
+        try {
+            upload = decodeProductImage(fotoProduto);
+        } catch (error) {
+            throw new ProductValidationError(error.message);
         }
     }
 
@@ -123,15 +124,29 @@ function normalizeProductData(data, { partial = false } = {}) {
     return {
         nome,
         descricao_produto: descricaoProduto,
-        estoque_total: data.estoque_total === undefined ? undefined : normalizeQuantity(data.estoque_total),
+        estoque_total: estoque,
+        estoque_anterior: estoqueAnterior,
         cor: cor || null,
         foto_produto: fotoProduto,
+        upload,
         categorias
     };
 }
 
 export function validateProductPayload(data, options) {
     return normalizeProductData(data, options);
+}
+
+function withPhotoUrl({ tem_foto, ...product }, miniature = false) {
+    const suffix = miniature ? '?size=thumb' : '';
+    return { ...product, foto_produto: tem_foto ? `/api/produtos/${product.id_produto}/foto${suffix}` : null };
+}
+
+function handleProductWriteError(error) {
+    if (error.code === '23505' && error.constraint_name === 'produto_nome_lower_key') {
+        throw new ProductConflictError('Já existe um item cadastrado com esse nome.');
+    }
+    throw error;
 }
 
 async function ensureStatuses(db) {
@@ -276,7 +291,7 @@ export async function listProducts(filters = {}) {
             p.descricao_produto,
             p.estoque_total,
             p.cor,
-            p.foto_produto,
+            p.foto_produto IS NOT NULL AS tem_foto,
             sp.status_produto,
             COALESCE(categories.categorias, '[]'::json) AS categorias
         FROM produto p
@@ -322,7 +337,7 @@ export async function listProducts(filters = {}) {
     `;
 
     return {
-        produtos,
+        produtos: produtos.map(product => withPhotoUrl(product, true)),
         total,
         page,
         limit,
@@ -340,7 +355,7 @@ export async function getProductById(id) {
             p.descricao_produto,
             p.estoque_total,
             p.cor,
-            p.foto_produto,
+            p.foto_produto IS NOT NULL AS tem_foto,
             sp.status_produto,
             COALESCE(categories.categorias, '[]'::json) AS categorias
         FROM produto p
@@ -358,57 +373,93 @@ export async function getProductById(id) {
         LIMIT 1
     `;
 
-    return products[0] || null;
+    return products[0] ? withPhotoUrl(products[0]) : null;
+}
+
+export async function getProductPhoto(id, { miniature = false, manager = false, userId = null } = {}) {
+    const productId = normalizeId(id);
+    const columnName = miniature ? 'foto_miniatura' : 'foto_webp';
+    const column = sql(columnName);
+    const [image] = await sql`
+        SELECT ${column} AS bytes, CASE WHEN ${column} IS NULL THEN p.foto_produto END AS original
+        FROM produto p JOIN status_produto sp USING (id_statusproduto)
+        WHERE p.id_produto = ${productId}
+          AND (
+              ${manager} OR (sp.status_produto = ${STATUS.AVAILABLE} AND p.estoque_total > 0)
+              OR EXISTS (SELECT 1 FROM lista_de_desejos c WHERE c.id_produto = p.id_produto AND c.id_usuario = ${userId})
+              OR EXISTS (SELECT 1 FROM contem_lista i JOIN pedido USING (id_pedido)
+                  WHERE i.id_produto = p.id_produto AND pedido.id_usuario = ${userId})
+          )
+    `;
+    if (image?.bytes) return { bytes: image.bytes };
+    if (!image?.original) return null;
+    const href = legacyPhotoHref(image.original);
+    if (href) return { href };
+
+    // Preserva a foto histórica e divide a conversão pendente entre requisições do mesmo processo.
+    const key = `${productId}:${columnName}`;
+    const current = pendingLegacyPhotos.get(key);
+    if (current?.original === image.original) return current.result;
+    const result = (async () => {
+        let bytes;
+        try {
+            bytes = await webpVariant(decodeProductImage(image.original, { legacy: true }), miniature ? 320 : 800);
+        } catch {
+            return null;
+        }
+        await sql`UPDATE produto SET ${column} = ${bytes}
+            WHERE id_produto = ${productId} AND ${column} IS NULL AND foto_produto = ${image.original}`;
+        return { bytes };
+    })();
+    pendingLegacyPhotos.set(key, { original: image.original, result });
+    try {
+        return await result;
+    } finally {
+        if (pendingLegacyPhotos.get(key)?.result === result) pendingLegacyPhotos.delete(key);
+    }
 }
 
 export async function createProduct(data) {
     const product = normalizeProductData(data);
+    const photos = await prepareProductPhotos(product.upload);
 
     return sql.begin(async (db) => {
         await ensureStatuses(db);
 
-        const [duplicate] = await db`
-            SELECT id_produto
-            FROM produto
-            WHERE lower(nome) = lower(${product.nome})
-            LIMIT 1
-        `;
-
-        if (duplicate) {
-            throw new ProductConflictError('Já existe um item cadastrado com esse nome.');
-        }
-
         const status = product.estoque_total > 0 ? STATUS.AVAILABLE : STATUS.UNAVAILABLE;
         const statusId = await getStatusId(db, status);
         const [createdProduct] = await db`
-            INSERT INTO produto (nome, descricao_produto, estoque_total, cor, foto_produto, id_statusproduto)
+            INSERT INTO produto (nome, descricao_produto, estoque_total, cor, foto_produto, foto_webp, foto_miniatura, id_statusproduto)
             VALUES (
                 ${product.nome},
                 ${product.descricao_produto},
                 ${product.estoque_total},
                 ${product.cor},
                 ${product.foto_produto},
+                ${photos.foto_webp},
+                ${photos.foto_miniatura},
                 ${statusId}
             )
-            RETURNING id_produto, nome, descricao_produto, estoque_total, cor, foto_produto
+            RETURNING id_produto, nome, descricao_produto, estoque_total, cor, foto_produto IS NOT NULL AS tem_foto
         `;
 
         await replaceCategories(db, createdProduct.id_produto, product.categorias);
         await recordInventoryUsage(db, [createdProduct.id_produto], 'cadastro');
-        return createdProduct;
-    });
+        return withPhotoUrl(createdProduct);
+    }).catch(handleProductWriteError);
 }
 
 export async function updateProduct(id, data) {
     const productId = normalizeId(id);
     const updates = normalizeProductData(data, { partial: true });
+    const photos = await prepareProductPhotos(updates.upload);
     const archived = data.archived === true;
 
     return sql.begin(async (db) => {
         await ensureStatuses(db);
 
         const [existing] = await db`
-            SELECT p.id_produto, p.nome, p.descricao_produto, p.estoque_total, p.cor, p.foto_produto, sp.status_produto
+            SELECT p.id_produto, p.nome, p.descricao_produto, p.estoque_total, p.cor, sp.status_produto
             FROM produto p
             INNER JOIN status_produto sp ON sp.id_statusproduto = p.id_statusproduto
             WHERE p.id_produto = ${productId}
@@ -418,26 +469,16 @@ export async function updateProduct(id, data) {
         if (!existing) {
             throw new ProductNotFoundError('Item não encontrado.');
         }
+        if (updates.estoque_total !== undefined && updates.estoque_anterior !== existing.estoque_total) {
+            throw new ProductConflictError('O saldo de estoque mudou. Reabra o item e confira o saldo antes de ajustar.');
+        }
 
         const next = {
             nome: data.nome === undefined ? existing.nome : updates.nome,
             descricao_produto: data.descricao_produto === undefined ? existing.descricao_produto : updates.descricao_produto,
             estoque_total: data.estoque_total === undefined ? existing.estoque_total : updates.estoque_total,
-            cor: data.cor === undefined ? existing.cor : updates.cor,
-            foto_produto: data.foto_produto === undefined ? existing.foto_produto : updates.foto_produto
+            cor: data.cor === undefined ? existing.cor : updates.cor
         };
-
-        const [duplicate] = await db`
-            SELECT id_produto
-            FROM produto
-            WHERE lower(nome) = lower(${next.nome})
-              AND id_produto <> ${productId}
-            LIMIT 1
-        `;
-
-        if (duplicate) {
-            throw new ProductConflictError('Já existe um item cadastrado com esse nome.');
-        }
 
         const status = (data.archived === undefined ? existing.status_produto === STATUS.ARCHIVED : archived)
             ? STATUS.ARCHIVED
@@ -451,10 +492,12 @@ export async function updateProduct(id, data) {
                 descricao_produto = ${next.descricao_produto},
                 estoque_total = ${next.estoque_total},
                 cor = ${next.cor},
-                foto_produto = ${next.foto_produto},
+                foto_produto = COALESCE(${photos ? updates.foto_produto : null}, foto_produto),
+                foto_webp = COALESCE(${photos?.foto_webp ?? null}, foto_webp),
+                foto_miniatura = COALESCE(${photos?.foto_miniatura ?? null}, foto_miniatura),
                 id_statusproduto = ${statusId}
             WHERE id_produto = ${productId}
-            RETURNING id_produto, nome, descricao_produto, estoque_total, cor, foto_produto
+            RETURNING id_produto, nome, descricao_produto, estoque_total, cor, foto_produto IS NOT NULL AS tem_foto
         `;
 
         if (data.categorias !== undefined) {
@@ -462,8 +505,8 @@ export async function updateProduct(id, data) {
         }
 
         await recordInventoryUsage(db, [productId], 'edicao');
-        return updatedProduct;
-    });
+        return withPhotoUrl(updatedProduct);
+    }).catch(handleProductWriteError);
 }
 
 export async function deleteProduct(id) {
