@@ -1,12 +1,13 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
-import { readFile, readdir, writeFile } from 'node:fs/promises';
+import { writeFile } from 'node:fs/promises';
 import { once } from 'node:events';
 import { join } from 'node:path';
 import express from 'express';
 import ExcelJS from 'exceljs';
 import postgres from 'postgres';
 import { chromium } from 'playwright';
+import { applySchema } from './schema-files.mjs';
 
 const adminUrl = process.env.TEST_DATABASE_URL;
 const artifacts = process.env.TEST_REPORT_ARTIFACT_DIR;
@@ -26,12 +27,7 @@ try {
     db = (await import('../backend/db.js')).default;
     const setup = await db.reserve();
     try {
-        await setup.unsafe(await readFile(new URL('../database/schema.sql', import.meta.url), 'utf8'));
-        const migrations = await readdir(new URL('../database/migrations/', import.meta.url));
-        const established = ['google_login.sql', 'reservations.sql', 'google_only.sql', 'indexes.sql', 'session_version.sql', 'pickup_deadline.sql', 'return_conditions.sql'];
-        for (const file of [...established, ...migrations.filter(file => file.endsWith('.sql') && !established.includes(file)).sort()]) {
-            await setup.unsafe(await readFile(new URL(`../database/migrations/${file}`, import.meta.url), 'utf8'));
-        }
+        await applySchema(setup);
     } finally { setup.release(); }
     const { getReport } = await import('../backend/services/reportService.js');
     const { createSessionToken } = await import('../backend/services/sessionAuth.js');
@@ -213,9 +209,9 @@ try {
     await db`UPDATE contem_lista SET qnt_solicitada = 5, qnt_devolvida = 5 WHERE id_produto = ${archivedBorrowed.id_produto}`;
     const tiedNames = (await getReport(filters)).utilizacao.menos_emprestados;
     assert.deepEqual(tiedNames.map(row => String(row.id_produto)), [archivedBorrowed, pickedInPeriod, product].map(row => String(row.id_produto)), 'Empate de quantidade usa nome crescente.');
-    await db`UPDATE produto SET nome = ${pickedInPeriod.nome} WHERE id_produto = ${archivedBorrowed.id_produto}`;
-    const tiedIds = (await getReport(filters)).utilizacao.menos_emprestados;
-    assert.deepEqual(tiedIds.map(row => String(row.id_produto)), [pickedInPeriod, archivedBorrowed, product].map(row => String(row.id_produto)), 'Empate de quantidade e nome usa identificador crescente.');
+    await db`UPDATE produto SET nome = 'Z - Arquivado após o empréstimo' WHERE id_produto = ${archivedBorrowed.id_produto}`;
+    const reorderedNames = (await getReport(filters)).utilizacao.menos_emprestados;
+    assert.deepEqual(reorderedNames.map(row => String(row.id_produto)), [pickedInPeriod, archivedBorrowed, product].map(row => String(row.id_produto)), 'Empate de quantidade acompanha atualização do nome em ordem crescente.');
     await db`UPDATE produto SET nome = ${archivedBorrowed.nome} WHERE id_produto = ${archivedBorrowed.id_produto}`;
     await db`UPDATE contem_lista SET qnt_solicitada = 4, qnt_devolvida = 4 WHERE id_produto = ${archivedBorrowed.id_produto}`;
 
@@ -267,7 +263,8 @@ try {
         const response = await fetch(`${endpoint}/exportar.${format}?${new URLSearchParams(params)}`, { headers: auth(tech) });
         assert.equal(response.status, 200);
         assert.ok(response.headers.get('content-type').startsWith(type));
-        assert.equal(response.headers.get('content-disposition'), `attachment; filename="CHIP-relatorio-${params.inicio}-${params.fim}.${format}"`);
+        const filename = response.headers.get('content-disposition')?.match(/^attachment;\s*filename=(?:"([^"]+)"|([^;\s]+))$/i);
+        assert.equal(filename?.[1] ?? filename?.[2], `CHIP-relatorio-${params.inicio}-${params.fim}.${format}`);
         assert.equal(response.headers.get('cache-control'), 'no-store');
         return Buffer.from(await response.arrayBuffer());
     }

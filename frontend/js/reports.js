@@ -68,7 +68,7 @@ function setTable(id, key, rows, columns, emptyMessage = 'Nenhum registro no per
         table.update = (items, mapper, empty) => {
             table.defaultEmpty = empty;
             table.all = items.map(item => {
-                const cells = mapper(item);
+                const cells = mapper(item).map(value => value ?? 'Não registrado');
                 return { cells, text: search ? normalize(cells.join(' ')) : '' };
             });
             searchRows();
