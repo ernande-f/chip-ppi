@@ -6,6 +6,7 @@ export class AccountValidationError extends Error {}
 export class AccountPermissionError extends Error {}
 export class AccountNotFoundError extends Error {}
 export class AccountConflictError extends Error {}
+export const ACCOUNT_ADMINISTRATION_LOCK = 73410529;
 
 function normalizeId(value) {
     if (!/^[1-9]\d*$/.test(String(value)) || !Number.isSafeInteger(Number(value))) {
@@ -26,7 +27,7 @@ export async function listManagedUsers({ search = '', page = '1', limit = '20' }
     const [count] = await sql`SELECT count(*)::int AS total FROM usuario
         WHERE ${term} = '' OR strpos(lower(nome), lower(${term})) > 0 OR strpos(lower(email), lower(${term})) > 0`;
     const usuarios = await sql`SELECT id_usuario, nome, email, nivel_acesso, status_conta,
-        motivo_bloqueio, data_bloqueio, bloqueio_automatico_ate::text,
+        motivo_bloqueio, data_bloqueio, bloqueio_automatico_ate::text, anonimizado_em,
         COALESCE(bloqueio_automatico_ate > current_date, false) AS bloqueio_automatico_ativo
         FROM usuario
         WHERE ${term} = '' OR strpos(lower(nome), lower(${term})) > 0 OR strpos(lower(email), lower(${term})) > 0
@@ -37,7 +38,7 @@ export async function listManagedUsers({ search = '', page = '1', limit = '20' }
 export async function getManagedUser(userId) {
     const id = normalizeId(userId);
     const [user] = await sql`SELECT id_usuario, nome, email, nivel_acesso, status_conta,
-        motivo_bloqueio, data_bloqueio, bloqueio_automatico_ate::text,
+        motivo_bloqueio, data_bloqueio, bloqueio_automatico_ate::text, anonimizado_em,
         COALESCE(bloqueio_automatico_ate > current_date, false) AS bloqueio_automatico_ativo
         FROM usuario WHERE id_usuario = ${id}`;
     if (!user) throw new AccountNotFoundError('Usuário não encontrado.');
@@ -60,14 +61,16 @@ export async function updateManagedUser(actorId, userId, input, { ip } = {}) {
     const reason = input.reason?.trim() || '';
     return sql.begin(async db => {
         // Serializa mudanças de administradores para que duas sessões não removam o último acesso.
-        await db`SELECT pg_advisory_xact_lock(73410529)`;
+        await db`SELECT pg_advisory_xact_lock(${ACCOUNT_ADMINISTRATION_LOCK}::bigint)`;
         const users = await db`SELECT id_usuario, nome, nivel_acesso, status_conta, motivo_bloqueio,
-            bloqueio_automatico_ate::text, COALESCE(bloqueio_automatico_ate > current_date, false) AS bloqueio_automatico_ativo
+            bloqueio_automatico_ate::text, anonimizado_em,
+            COALESCE(bloqueio_automatico_ate > current_date, false) AS bloqueio_automatico_ativo
             FROM usuario WHERE id_usuario IN (${actor}, ${target}) ORDER BY id_usuario FOR NO KEY UPDATE`;
         const acting = users.find(user => Number(user.id_usuario) === actor);
         const previous = users.find(user => Number(user.id_usuario) === target);
         if (!acting || acting.nivel_acesso !== 2 || !acting.status_conta || acting.bloqueio_automatico_ativo) throw new AccountPermissionError('Somente administradores ativos podem alterar usuários.');
         if (!previous) throw new AccountNotFoundError('Usuário não encontrado.');
+        if (previous.anonimizado_em) throw new AccountConflictError('Uma conta anonimizada só pode ser consultada no histórico.');
         const level = input.accessLevel ?? previous.nivel_acesso;
         const active = input.active ?? previous.status_conta;
         if (actor === target && (!active || level !== 2)) throw new AccountConflictError('Você não pode bloquear nem retirar seu próprio acesso de administrador.');

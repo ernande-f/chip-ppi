@@ -38,7 +38,7 @@ let previousFocus = null;
 export function selectOrders(orders, search, historyPeriod, historyStatus, today = new Date()) {
     const query = search.trim().toLowerCase();
     const matching = query ? orders.filter((order) =>
-        `${order.id_pedido} ${order.usuario_nome} ${order.usuario_email}`.toLowerCase().includes(query)
+        `${order.id_pedido} ${order.usuario_nome ?? ''} ${order.usuario_email ?? ''}`.toLowerCase().includes(query)
     ) : orders;
     const history = matching.filter(order => TERMINAL_STATUSES.has(order.status) &&
         (historyStatus === 'all' || order.status === historyStatus));
@@ -431,7 +431,9 @@ function renderRenewals(order) {
     order.renovacoes.forEach(renewal => {
         const record = createElement('article', 'renewal-record');
         record.append(createElement('strong', null, `${renewal.status} · Prazo solicitado: ${formatDate(renewal.data_estendida)}`),
-            createElement('p', null, `Solicitada em ${formatDate(renewal.data_solicitacao)} · ${renewal.justificativa_estendimento}`));
+            createElement('p', null, renewal.justificativa_estendimento
+                ? `Solicitada em ${formatDate(renewal.data_solicitacao)} · ${renewal.justificativa_estendimento}`
+                : `Solicitada em ${formatDate(renewal.data_solicitacao)}`));
         if (renewal.motivo_recusa) record.appendChild(createElement('p', null, `Motivo: ${renewal.motivo_recusa}`));
         if (renewal.status === 'Pendente' && order.status === 'Retirado') {
             const form = document.createElement('form');

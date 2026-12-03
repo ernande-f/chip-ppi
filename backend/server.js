@@ -6,7 +6,7 @@ import helmet from 'helmet';
 import rateLimit from 'express-rate-limit';
 
 import apiRoutes from './routes/api.js';
-import { verifySessionAuth } from './middleware/authSession.js';
+import { getActiveSession, verifySessionAuth } from './middleware/authSession.js';
 import pageRoutes from './routes/pages.js';
 import cookieParser from 'cookie-parser';
 import sql from './db.js';
@@ -18,6 +18,7 @@ import loansRoutes from './routes/loans.js';
 import reportsRoutes from './routes/reports.js';
 import notificationsRoutes from './routes/notifications.js';
 import { getEmailConfig, enqueueDueReminders, processNotificationEmails } from './services/notificationService.js';
+import { processDataRetention } from './services/dataRetention.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -122,16 +123,42 @@ app.use((req, res, next) => {
     next();
 });
 
-// --- Segurança: Rate Limiting da API ---
-app.use('/api', rateLimit({
-    windowMs: 15 * 60 * 1000, // 15 minutos
-    max: config.globalRateLimit,
+const API_WINDOW_MS = 15 * 60 * 1000;
+const apiRateOptions = {
+    windowMs: API_WINDOW_MS,
     message: { error: 'Muitas requisições. Tente novamente em 15 minutos.' }
-}));
+};
+const publicLimiter = rateLimit({ ...apiRateOptions, max: config.globalRateLimit });
+const publicImageLimiter = rateLimit({ ...apiRateOptions, max: config.imageRateLimit });
+const accountLimiter = rateLimit({
+    ...apiRateOptions,
+    max: config.accountRateLimit,
+    keyGenerator: req => String(req.profile.id_usuario)
+});
+const accountImageLimiter = rateLimit({
+    ...apiRateOptions,
+    max: config.imageRateLimit,
+    keyGenerator: req => String(req.profile.id_usuario)
+});
+const publicAuthPaths = new Set(['/login', '/institutional-login', '/register', '/forgot-password', '/update-password']);
+
+app.use(cookieParser());
+app.use('/api', async (req, res, next) => {
+    const apiPath = req.path.toLowerCase().replace(/\/$/, '');
+    if (apiPath === '/health' || apiPath === '/status' || apiPath.startsWith('/auth/') || publicAuthPaths.has(apiPath)) {
+        return publicLimiter(req, res, next);
+    }
+
+    // Uma sessão recusada continua sujeita à cota por IP. A rota usa o mesmo resultado de autenticação.
+    const activeSession = await getActiveSession(req).catch(() => null);
+    const isPhoto = ['GET', 'HEAD'].includes(req.method) && /^\/produtos\/[^/]+\/foto$/.test(apiPath);
+    if (activeSession) return (isPhoto ? accountImageLimiter : accountLimiter)(req, res, next);
+    return (isPhoto ? publicImageLimiter : publicLimiter)(req, res, next);
+});
 
 // --- Segurança: Rate Limiting mais restritivo para autenticação ---
 const authLimiter = rateLimit({
-    windowMs: 15 * 60 * 1000,
+    windowMs: API_WINDOW_MS,
     max: config.authRateLimit,
     message: { error: 'Muitas tentativas. Aguarde 15 minutos.' }
 });
@@ -154,10 +181,23 @@ app.get('/api/health', async (req, res) => {
 // URLs antigas de cadastro e senha deixam de oferecer autenticação paralela.
 app.get(['/register', '/redefinir-senha', '/nova-senha', '/pages/cadastro.html', '/pages/redefinir-senha.html', '/pages/nova-senha.html'], (req, res) => res.redirect('/login'));
 
-// Middleware para processar JSON e Cookies. Fotos do catálogo são aceitas até 2 MB
-// no navegador; o limite considera a expansão do Base64.
-app.use(express.json({ limit: '3mb' }));
-app.use(cookieParser());
+function isProductWrite(req) {
+    return (req.method === 'POST' && /^\/api\/produtos\/?$/i.test(req.path))
+        || (req.method === 'PATCH' && /^\/api\/produtos\/[^/]+\/?$/i.test(req.path));
+}
+
+const parseJson = express.json({ limit: '3mb' });
+const parseProductJson = express.json({ limit: '8mb' });
+app.use((req, res, next) => {
+    if (!isProductWrite(req)) return parseJson(req, res, next);
+    // Base64 aumenta o corpo do envio de 5 MB. Só gestores podem usar esse limite maior.
+    return verifySessionAuth(req, res, () => {
+        if (!hasPrivilegedAccess(req.profile.nivel_acesso)) {
+            return res.status(403).json({ success: false, message: 'Acesso negado.' });
+        }
+        return parseProductJson(req, res, next);
+    });
+});
 
 app.use((req, res, next) => {
     let normalizedPath;
@@ -178,10 +218,6 @@ app.use((req, res, next) => {
     }
 
     return verifySessionAuth(req, res, async () => {
-        // Sinaliza que a autenticação já foi verificada neste request,
-        // evitando que o router de páginas execute verifySessionAuth novamente.
-        req._authVerified = true;
-
         if (normalizedPath === '/pages/seus-pedidos.html' && hasPrivilegedAccess(req.profile?.nivel_acesso)) {
             return res.redirect('/pedidos.html');
         }
@@ -226,8 +262,14 @@ app.use((error, req, res, next) => {
     if (error?.type === 'entity.too.large') {
         return res.status(413).json({
             success: false,
-            message: 'A foto é muito grande. Envie uma imagem de até 2 MB.'
+            message: isProductWrite(req)
+                ? 'A foto é muito grande. Envie uma imagem de até 5 MB.'
+                : 'O tamanho da requisição supera o limite permitido.'
         });
+    }
+
+    if (error?.type === 'entity.parse.failed' || (error instanceof URIError && error.status === 400)) {
+        return res.status(400).json({ success: false, message: 'Requisição inválida.' });
     }
 
     console.error('Erro na requisição:', error.code || error.name);
@@ -276,11 +318,32 @@ const notificationsTimer = setInterval(processNotifications, 60_000);
 notificationsTimer.unref();
 void processNotifications();
 
+const DATA_RETENTION_INTERVAL_MS = 6 * 60 * 60 * 1000;
+let processingRetention = false;
+let retentionTimer = null;
+async function processRetention() {
+    if (stopping || processingRetention) return;
+    processingRetention = true;
+    try {
+        if (await checkDatabase()) await processDataRetention();
+    } catch (error) {
+        console.error('Não foi possível processar a retenção de dados:', error.code || error.name);
+    } finally {
+        processingRetention = false;
+    }
+}
+if (config.dataRetentionEnabled) {
+    retentionTimer = setInterval(processRetention, DATA_RETENTION_INTERVAL_MS);
+    retentionTimer.unref();
+    void processRetention();
+}
+
 async function shutdown() {
     if (stopping) return;
     stopping = true;
     clearInterval(expirationTimer);
     clearInterval(notificationsTimer);
+    clearInterval(retentionTimer);
     server.close();
     await sql.end({ timeout: 5 });
 }

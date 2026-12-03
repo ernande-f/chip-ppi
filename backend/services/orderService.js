@@ -153,7 +153,7 @@ async function queryOrders(db, { orderId = null, userId = null, status = '' } = 
                             'qnt_danificada', item.qnt_danificada,
                             'nome', produto.nome,
                             'cor', produto.cor,
-                            'foto_produto', produto.foto_produto
+                            'foto_produto', CASE WHEN produto.foto_produto IS NOT NULL THEN '/api/produtos/' || produto.id_produto || '/foto?size=thumb' ELSE NULL END
                         )
                         ORDER BY lower(produto.nome), produto.id_produto
                     )
@@ -175,14 +175,29 @@ async function queryOrders(db, { orderId = null, userId = null, status = '' } = 
                 WHERE renovacao_pedido.id_pedido = pedido.id_pedido
             ), '[]'::jsonb) AS renovacoes,
             COALESCE((
-                SELECT jsonb_agg(jsonb_build_object(
-                    'data', log."timestamp",
-                    'observacao', log.dados_posteriores::jsonb ->> 'observacao',
-                    'itens', COALESCE(log.dados_posteriores::jsonb -> 'devolucao', '[]'::jsonb)
-                ) ORDER BY log.id_log)
-                FROM log_auditoria log
-                WHERE log.acao = 'pedido:register_return'
-                  AND (log.dados_posteriores::jsonb ->> 'id_pedido') = pedido.id_pedido::text
+                SELECT jsonb_agg(entry.payload ORDER BY entry.id_log)
+                FROM (
+                    SELECT
+                        log.id_log,
+                        jsonb_build_object(
+                            'data', (log."timestamp" AT TIME ZONE 'America/Sao_Paulo')::date::text,
+                            'observacao', log.dados_posteriores::jsonb ->> 'observacao',
+                            'itens', COALESCE(log.dados_posteriores::jsonb -> 'devolucao', '[]'::jsonb)
+                        ) AS payload
+                    FROM log_auditoria log
+                    WHERE log.acao = 'pedido:register_return'
+                      AND (log.dados_posteriores::jsonb ->> 'id_pedido') = pedido.id_pedido::text
+                    UNION ALL
+                    SELECT
+                        hist.id_log,
+                        jsonb_build_object(
+                            'data', (hist.registrada_em AT TIME ZONE 'America/Sao_Paulo')::date::text,
+                            'observacao', NULL,
+                            'itens', hist.itens
+                        ) AS payload
+                    FROM devolucao_historica hist
+                    WHERE hist.id_pedido = pedido.id_pedido
+                ) entry
             ), '[]'::jsonb) AS devolucoes
         FROM pedido
         INNER JOIN status_pedido ON status_pedido.id_status = pedido.id_status
@@ -215,7 +230,7 @@ export async function getCart(userId) {
             produto.nome,
             produto.descricao_produto,
             produto.cor,
-            produto.foto_produto,
+            CASE WHEN produto.foto_produto IS NOT NULL THEN '/api/produtos/' || produto.id_produto || '/foto?size=thumb' ELSE NULL END AS foto_produto,
             produto.estoque_total,
             status_produto.status_produto
         FROM lista_de_desejos carrinho

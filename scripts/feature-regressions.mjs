@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
-import { readFile, mkdir } from 'node:fs/promises';
+import { mkdir } from 'node:fs/promises';
 import { once } from 'node:events';
 import { spawn } from 'node:child_process';
 import { createServer } from 'node:net';
@@ -8,6 +8,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import postgres from 'postgres';
 import { chromium } from 'playwright';
+import { applySchema } from './schema-files.mjs';
+import { TEST_PRODUCT_PHOTO } from './fixtures/product-photo.mjs';
 
 const adminUrl = process.env.TEST_DATABASE_URL;
 if (!adminUrl || !['localhost', '127.0.0.1'].includes(new URL(adminUrl).hostname)) throw new Error('Defina TEST_DATABASE_URL para PostgreSQL local de testes.');
@@ -22,8 +24,7 @@ try {
     db = (await import('../backend/db.js')).default;
     const setup = await db.reserve();
     try {
-        await setup.unsafe(await readFile('database/schema.sql', 'utf8'));
-        for (const migration of ['google_login', 'reservations', 'google_only', 'indexes', 'session_version', 'pickup_deadline', 'return_conditions', 'loan_renewals', 'user_management', 'notifications', 'inventory_usage', 'remove_cpf', 'report_indexes']) await setup.unsafe(await readFile(`database/migrations/${migration}.sql`, 'utf8'));
+        await applySchema(setup);
     } finally { setup.release(); }
     const { upsertGoogleUserProfile } = await import('../backend/services/userProfile.js');
     const { createSessionToken } = await import('../backend/services/sessionAuth.js');
@@ -35,7 +36,7 @@ try {
     const manager = await upsertGoogleUserProfile({ sub: 'feature-admin', email: 'feature.admin@iffarroupilha.edu.br', name: 'Administrador de Testes' });
     await db`UPDATE usuario SET nivel_acesso = 1 WHERE id_usuario = ${tech.id_usuario}`;
     await db`UPDATE usuario SET nivel_acesso = 2 WHERE id_usuario = ${manager.id_usuario}`;
-    const product = await createProduct({ nome: 'Kit integrado', descricao_produto: 'Teste de todas as novas funcionalidades', estoque_total: 10, foto_produto: 'data:image/png;base64,AA==', categorias: ['Teste'] });
+    const product = await createProduct({ nome: 'Kit integrado', descricao_produto: 'Teste de todas as novas funcionalidades', estoque_total: 10, foto_produto: TEST_PRODUCT_PHOTO, categorias: ['Teste'] });
     await addCartItem(student.id_usuario, product.id_produto, 3);
     const order = await checkoutCart(student.id_usuario, { durationDays: 7, acceptedTerms: true, termsVersion: CURRENT_TERMS_VERSION });
     let picked;

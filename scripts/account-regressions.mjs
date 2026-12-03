@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict';
 import { generateKeyPairSync, randomUUID } from 'node:crypto';
-import { readFile } from 'node:fs/promises';
 import { once } from 'node:events';
 import postgres from 'postgres';
 import express from 'express';
 import cookieParser from 'cookie-parser';
 import jwt from 'jsonwebtoken';
+import { applySchema } from './schema-files.mjs';
 
 const adminUrl = process.env.TEST_DATABASE_URL;
 if (!adminUrl || !['localhost', '127.0.0.1'].includes(new URL(adminUrl).hostname)) throw new Error('Defina TEST_DATABASE_URL para um PostgreSQL local de testes com permissão de criar bancos.');
@@ -27,10 +27,7 @@ try {
     db = (await import('../backend/db.js')).default;
     const setup = await db.reserve();
     try {
-        await setup.unsafe(await readFile(new URL('../database/schema.sql', import.meta.url), 'utf8'));
-        for (const migration of ['google_login', 'reservations', 'google_only', 'indexes', 'session_version', 'pickup_deadline', 'return_conditions', 'loan_renewals', 'user_management', 'notifications', 'inventory_usage', 'remove_cpf', 'report_indexes']) {
-            await setup.unsafe(await readFile(new URL(`../database/migrations/${migration}.sql`, import.meta.url), 'utf8'));
-        }
+        await applySchema(setup);
     } finally { setup.release(); }
     const { upsertGoogleUserProfile, getProfileByAuthUserId } = await import('../backend/services/userProfile.js');
     const { listManagedUsers, updateManagedUser, applyLateReturnPenalty } = await import('../backend/services/accountService.js');
@@ -113,7 +110,7 @@ try {
     const data = await listed.json();
     assert.equal(data.usuarios.length, 2);
     assert.equal(data.totalPages, 2);
-    const publicFields = ['id_usuario', 'nome', 'email', 'nivel_acesso', 'status_conta', 'motivo_bloqueio', 'data_bloqueio', 'bloqueio_automatico_ate', 'bloqueio_automatico_ativo'].sort();
+    const publicFields = ['id_usuario', 'nome', 'email', 'nivel_acesso', 'status_conta', 'motivo_bloqueio', 'data_bloqueio', 'bloqueio_automatico_ate', 'bloqueio_automatico_ativo', 'anonimizado_em'].sort();
     for (const user of data.usuarios) assert.deepEqual(Object.keys(user).sort(), publicFields);
     assert.ok(!/cpf|google_sub|auth_user_id|session_version|senha/.test(JSON.stringify(data)));
     assert.equal((await listManagedUsers({ search: 'accounts3@' })).total, 1);

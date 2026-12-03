@@ -15,6 +15,7 @@ import {
     deleteProduct,
     getAllCategories,
     getProductById,
+    getProductPhoto,
     listProducts,
     updateProduct
 } from '../services/productService.js';
@@ -198,7 +199,7 @@ router.get('/profile', verifySessionAuth, async (req, res) => {
 });
 
 router.patch('/profile', verifySessionAuth, async (req, res) => {
-    const { name } = req.body;
+    const { name } = req.body ?? {};
 
     try {
         const profile = await updateProfileByAuthUserId(req.user.id, { name });
@@ -261,7 +262,7 @@ router.post('/carrinho/itens', verifySessionAuth, async (req, res) => {
             return res.status(403).json({ success: false, message: 'Administradores e técnicos não utilizam carrinho de compras.' });
         }
 
-        const item = await addCartItem(req.profile.id_usuario, req.body.productId, req.body.quantity ?? 1);
+        const item = await addCartItem(req.profile.id_usuario, req.body?.productId, req.body?.quantity ?? 1);
         return res.status(201).json({ success: true, message: 'Item adicionado ao carrinho.', item });
     } catch (error) {
         return sendOrderError(res, error);
@@ -270,7 +271,7 @@ router.post('/carrinho/itens', verifySessionAuth, async (req, res) => {
 
 router.patch('/carrinho/itens/:productId', verifySessionAuth, async (req, res) => {
     try {
-        const item = await updateCartItem(req.profile.id_usuario, req.params.productId, req.body.quantity);
+        const item = await updateCartItem(req.profile.id_usuario, req.params.productId, req.body?.quantity);
         return res.json({ success: true, message: 'Quantidade atualizada.', item });
     } catch (error) {
         return sendOrderError(res, error);
@@ -301,13 +302,14 @@ router.post('/pedidos', verifySessionAuth, async (req, res) => {
             return res.status(403).json({ success: false, message: 'Administradores e técnicos não realizam pedidos.' });
         }
 
+        const body = req.body ?? {};
         const pedido = await checkoutCart(req.profile.id_usuario, {
-            durationDays: req.body.durationDays,
-            acceptedTerms: req.body.acceptedTerms,
-            termsVersion: req.body.termsVersion,
-            justification: req.body.justification ?? req.body.justificativa,
-            reservationStart: req.body.reservationStart,
-            reservationEnd: req.body.reservationEnd
+            durationDays: body.durationDays,
+            acceptedTerms: body.acceptedTerms,
+            termsVersion: body.termsVersion,
+            justification: body.justification ?? body.justificativa,
+            reservationStart: body.reservationStart,
+            reservationEnd: body.reservationEnd
         });
         return res.status(201).json({ success: true, message: 'Pedido enviado para aprovação.', pedido });
     } catch (error) {
@@ -355,11 +357,12 @@ router.patch('/gestao/pedidos/:id', verifySessionAuth, async (req, res) => {
     }
 
     try {
+        const body = req.body ?? {};
         const pedido = await transitionOrder(
             req.profile.id_usuario,
             req.params.id,
-            req.body.action,
-            { reason: req.body.reason, ip: req.ip, returnItems: req.body.returnItems, returnNotes: req.body.returnNotes }
+            body.action,
+            { reason: body.reason, ip: req.ip, returnItems: body.returnItems, returnNotes: body.returnNotes }
         );
         return res.json({ success: true, message: 'Status do pedido atualizado.', pedido });
     } catch (error) {
@@ -403,7 +406,7 @@ router.post('/produtos', verifySessionAuth, async (req, res) => {
             return res.status(403).json({ success: false, message: 'Acesso negado. Apenas técnicos podem cadastrar itens.' });
         }
 
-        const produto = await createProduct(req.body);
+        const produto = await createProduct(req.body ?? null);
 
         return res.status(201).json({ success: true, message: 'Item cadastrado com sucesso!', produto });
     } catch (error) {
@@ -430,6 +433,25 @@ router.get('/produtos/:id', optionalSessionAuth, async (req, res) => {
     }
 });
 
+router.get('/produtos/:id/foto', optionalSessionAuth, async (req, res) => {
+    try {
+        const miniature = req.query.size === 'thumb';
+        const photo = await getProductPhoto(req.params.id, {
+            miniature,
+            manager: hasCatalogManagementAccess(req.profile?.nivel_acesso),
+            userId: req.profile?.id_usuario ?? null
+        });
+        if (!photo) return res.sendStatus(404);
+        if (photo.href) return res.redirect(photo.href);
+
+        res.set('Cache-Control', 'private, no-cache');
+        res.set('Content-Disposition', `inline; filename="item-${Number(req.params.id)}${miniature ? '-miniatura' : ''}.webp"`);
+        return res.type('image/webp').send(photo.bytes);
+    } catch (error) {
+        return sendProductError(res, error);
+    }
+});
+
 router.patch('/produtos/:id', verifySessionAuth, async (req, res) => {
     try {
         const profile = await getCatalogManagerProfile(req);
@@ -438,7 +460,7 @@ router.patch('/produtos/:id', verifySessionAuth, async (req, res) => {
             return res.status(403).json({ success: false, message: 'Acesso negado. Apenas técnicos e administradores podem alterar itens.' });
         }
 
-        const produto = await updateProduct(req.params.id, req.body);
+        const produto = await updateProduct(req.params.id, req.body ?? null);
         return res.json({ success: true, message: 'Item atualizado com sucesso!', produto });
     } catch (error) {
         return sendProductError(res, error);
