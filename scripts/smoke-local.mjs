@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { readFile, mkdir } from 'node:fs/promises';
+import { mkdir } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { randomUUID } from 'node:crypto';
@@ -7,6 +7,8 @@ import { spawn } from 'node:child_process';
 import { once } from 'node:events';
 import { createServer } from 'node:net';
 import postgres from 'postgres';
+import { applySchema, schemaPaths } from './schema-files.mjs';
+import { TEST_PRODUCT_PHOTO } from './fixtures/product-photo.mjs';
 
 // Cria e remove apenas bancos temporários de nomes aleatórios em um PostgreSQL local.
 const adminUrl = process.env.TEST_DATABASE_URL;
@@ -39,13 +41,12 @@ try {
     db = (await import('../backend/db.js')).default;
     target = postgres(urls[1], { max: 1, onnotice() {} });
     assert.equal((await db`SHOW timezone`)[0].TimeZone, 'America/Sao_Paulo');
-    const schema = await readFile('database/schema.sql', 'utf8');
     for (const connection of [db, target]) {
         const setup = await connection.reserve();
         try {
-            await setup.unsafe(schema);
+            await applySchema(setup, [schemaPaths[0]]);
             if (connection === target) await setup`ALTER TABLE usuario DROP COLUMN session_version`;
-            for (const file of ['google_login', 'reservations', 'google_only', 'indexes', 'session_version', 'pickup_deadline', 'return_conditions', 'loan_renewals', 'user_management', 'notifications', 'inventory_usage', 'remove_cpf', 'report_indexes']) await setup.unsafe(await readFile(`database/migrations/${file}.sql`, 'utf8'));
+            await applySchema(setup, schemaPaths.slice(1));
         } finally { await setup.release(); }
     }
     const { upsertGoogleUserProfile } = await import('../backend/services/userProfile.js');
@@ -85,8 +86,8 @@ try {
     assert.equal(linked.nivel_acesso, 2);
     await assert.rejects(upsertGoogleUserProfile({ sub: 'other', email: 'legacy@iffarroupilha.edu.br', name: 'Outro' }));
     const { createProduct, deleteProduct, getProductById } = await import('../backend/services/productService.js');
-    const product = await createProduct({ nome: 'Arduino de teste', descricao_produto: 'Placa para testar reservas', estoque_total: 4, foto_produto: 'https://example.invalid/photo.png', categorias: ['Eletrônica'] });
-    const archived = await createProduct({ nome: 'Item arquivado', descricao_produto: 'Não deve aparecer', estoque_total: 2, foto_produto: 'https://example.invalid/photo.png', categorias: ['Eletrônica'] });
+    const product = await createProduct({ nome: 'Arduino de teste', descricao_produto: 'Placa para testar reservas', estoque_total: 4, foto_produto: TEST_PRODUCT_PHOTO, categorias: ['Eletrônica'] });
+    const archived = await createProduct({ nome: 'Item arquivado', descricao_produto: 'Não deve aparecer', estoque_total: 2, foto_produto: TEST_PRODUCT_PHOTO, categorias: ['Eletrônica'] });
     await deleteProduct(archived.id_produto);
     assert.equal((await getProductById(archived.id_produto)).status_produto, 'Arquivado');
     assert.equal((await db`SELECT count(*)::int AS total FROM categorizar WHERE id_produto = ${archived.id_produto}`)[0].total, 1);
@@ -140,7 +141,7 @@ try {
 
     await addCartItem(student.id_usuario, product.id_produto, 1);
     const order = await checkoutCart(student.id_usuario, { durationDays: 7, acceptedTerms: true, termsVersion: CURRENT_TERMS_VERSION });
-    const returnProduct = await createProduct({ nome: 'Kit para devolução', descricao_produto: 'Conferência de devolução e arquivamento', estoque_total: 5, foto_produto: 'https://example.invalid/photo.png', categorias: ['Eletrônica'] });
+    const returnProduct = await createProduct({ nome: 'Kit para devolução', descricao_produto: 'Conferência de devolução e arquivamento', estoque_total: 5, foto_produto: TEST_PRODUCT_PHOTO, categorias: ['Eletrônica'] });
     await addCartItem(student.id_usuario, returnProduct.id_produto, 3);
     const returnOrder = await checkoutCart(student.id_usuario, { durationDays: 7, acceptedTerms: true, termsVersion: CURRENT_TERMS_VERSION });
     for (const action of ['approve', 'start_separation', 'mark_ready', 'confirm_pickup']) await transitionOrder(tech.id_usuario, returnOrder.id_pedido, action);
@@ -481,8 +482,7 @@ try {
     await db`UPDATE pedido SET data_aprovacao = NULL WHERE id_pedido = ${order.id_pedido}`;
     await run('scripts/apply-migration.mjs', { DATABASE_URL: urls[0] }, ['database/migrations/pickup_deadline.sql']);
     assert.equal((await db`SELECT data_aprovacao = current_date AS backfilled FROM pedido WHERE id_pedido = ${order.id_pedido}`)[0].backfilled, true);
-    const migrationPaths = ['database/schema.sql', ...['google_login', 'reservations', 'google_only', 'indexes', 'session_version', 'pickup_deadline', 'return_conditions', 'loan_renewals', 'user_management', 'notifications', 'inventory_usage', 'remove_cpf', 'report_indexes'].map(file => `database/migrations/${file}.sql`)];
-    await run('scripts/apply-migration.mjs', { DATABASE_URL: urls[0] }, migrationPaths);
+    await run('scripts/apply-migration.mjs', { DATABASE_URL: urls[0] }, schemaPaths);
     assert.equal((await db`SELECT count(*)::int AS n FROM pedido`)[0].n, expectedOrderCount);
     assert.equal((await db`SELECT estoque_total FROM produto WHERE id_produto = ${product.id_produto}`)[0].estoque_total, 3);
     assert.equal((await db`SELECT motivo_recusa FROM pedido WHERE id_pedido = ${submittedOrder.id_pedido}`)[0].motivo_recusa, refusalReason);

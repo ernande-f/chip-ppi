@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
-import { readFile } from 'node:fs/promises';
 import postgres from 'postgres';
+import { applySchema } from './schema-files.mjs';
+import { TEST_PRODUCT_PHOTO } from './fixtures/product-photo.mjs';
 
 const adminUrl = process.env.TEST_DATABASE_URL;
 if (!adminUrl || !['localhost', '127.0.0.1'].includes(new URL(adminUrl).hostname)) {
@@ -20,10 +21,7 @@ try {
     db = (await import('../backend/db.js')).default;
     const setup = await db.reserve();
     try {
-        await setup.unsafe(await readFile(new URL('../database/schema.sql', import.meta.url), 'utf8'));
-        for (const migration of ['google_login', 'reservations', 'google_only', 'indexes', 'session_version', 'pickup_deadline', 'return_conditions', 'loan_renewals', 'user_management', 'notifications', 'inventory_usage', 'remove_cpf', 'report_indexes']) {
-            await setup.unsafe(await readFile(new URL(`../database/migrations/${migration}.sql`, import.meta.url), 'utf8'));
-        }
+        await applySchema(setup);
     } finally { setup.release(); }
     const { upsertGoogleUserProfile } = await import('../backend/services/userProfile.js');
     const { createProduct } = await import('../backend/services/productService.js');
@@ -33,9 +31,9 @@ try {
     const stranger = await upsertGoogleUserProfile({ sub: 'loans-stranger', email: 'stranger@aluno.iffar.edu.br', name: 'Outra Pessoa' });
     const tech = await upsertGoogleUserProfile({ sub: 'loans-tech', email: 'loans@iffarroupilha.edu.br', name: 'Técnico Teste' });
     await db`UPDATE usuario SET nivel_acesso = 1 WHERE id_usuario = ${tech.id_usuario}`;
-    const product = await createProduct({ nome: 'Kit renovação', descricao_produto: 'Regressões de empréstimos', estoque_total: 20, foto_produto: 'data:image/png;base64,AA==', categorias: ['Teste'] });
-    const archived = await createProduct({ nome: 'Kit arquivado', descricao_produto: 'Produto que será arquivado', estoque_total: 2, foto_produto: 'data:image/png;base64,AA==', categorias: ['Teste'] });
-    const missing = await createProduct({ nome: 'Kit sem estoque', descricao_produto: 'Produto sem estoque depois', estoque_total: 3, foto_produto: 'data:image/png;base64,AA==', categorias: ['Teste'] });
+    const product = await createProduct({ nome: 'Kit renovação', descricao_produto: 'Regressões de empréstimos', estoque_total: 20, foto_produto: TEST_PRODUCT_PHOTO, categorias: ['Teste'] });
+    const archived = await createProduct({ nome: 'Kit arquivado', descricao_produto: 'Produto que será arquivado', estoque_total: 2, foto_produto: TEST_PRODUCT_PHOTO, categorias: ['Teste'] });
+    const missing = await createProduct({ nome: 'Kit sem estoque', descricao_produto: 'Produto sem estoque depois', estoque_total: 3, foto_produto: TEST_PRODUCT_PHOTO, categorias: ['Teste'] });
     await addCartItem(student.id_usuario, product.id_produto, 4);
     await addCartItem(student.id_usuario, archived.id_produto, 1);
     await addCartItem(student.id_usuario, missing.id_produto, 2);

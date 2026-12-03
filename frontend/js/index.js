@@ -22,10 +22,11 @@ function createProductCard(product) {
     imageElement.alt = `Foto de ${product.nome}`;
     imageElement.loading = 'lazy';
     imageElement.referrerPolicy = 'no-referrer';
-    imageElement.onerror = () => {
+    function useFallback() {
         imageElement.onerror = null;
         imageElement.src = FALLBACK_IMAGE;
-    };
+    }
+    imageElement.onerror = useFallback;
     image.appendChild(imageElement);
 
     const info = document.createElement('div');
@@ -63,6 +64,13 @@ function createProductCard(product) {
         detailsButton.setAttribute('aria-expanded', String(expanded));
         detailsButton.textContent = expanded ? 'Recolher detalhes' : 'Ver detalhes';
         detailsButton.setAttribute('aria-label', `${detailsButton.textContent} de ${product.nome}`);
+        if (expanded && product.foto_produto?.endsWith('/foto?size=thumb')) {
+            const fullPhoto = product.foto_produto.split('?')[0];
+            if (imageElement.getAttribute('src') !== fullPhoto) {
+                imageElement.onerror = useFallback;
+                imageElement.src = fullPhoto;
+            }
+        }
     });
     info.appendChild(detailsButton);
 

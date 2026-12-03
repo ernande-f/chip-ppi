@@ -127,8 +127,9 @@
                 </div>
 
                 <div class="form-group-full">
-                    <label for="fileInput">Trocar foto (opcional, até 2 MB):</label>
-                    <input type="file" id="fileInput" class="input-light" accept="image/*">
+                    <label for="fileInput">Trocar foto (JPG, PNG ou WebP, até 5 MB)</label>
+                    <input type="file" id="fileInput" class="input-light" accept="image/jpeg,image/png,image/webp" aria-describedby="editPhotoStatus">
+                    <p id="editPhotoStatus" class="helper-text" role="status"></p>
                 </div>
 
                 <div class="archive-section">

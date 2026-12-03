@@ -5,6 +5,7 @@ import {
     getProdutos,
     updateProduto
 } from './api.js';
+import { prepareProductPhoto } from './product-photo.js';
 
 const FALLBACK_IMAGE = '/assets/electronic_components_1_1774913851066.png';
 
@@ -100,10 +101,23 @@ document.addEventListener('DOMContentLoaded', async () => {
     const categoryTags = document.getElementById('editCategoryTags');
     const categoryList = document.getElementById('editCategoryList');
     const imageInput = document.getElementById('fileInput');
+    const imageStatus = document.getElementById('editPhotoStatus');
     const archiveInput = document.getElementById('archiveItem');
+    const submitEdit = form.querySelector('[type="submit"]');
+    const fields = {
+        nome: document.getElementById('editName'),
+        descricao_produto: document.getElementById('editDescription'),
+        estoque_total: document.getElementById('editStock'),
+        cor: document.getElementById('editColor')
+    };
     let categories = [];
     let activeCategories = [];
+    let initialFields;
+    let initialCategories;
+    let originalPhoto;
     let selectedPhoto = null;
+    let photoReadId = 0;
+    let readingPhoto = false;
     let debounce;
     let modalTrigger = null;
     let previousOverflow = '';
@@ -134,11 +148,26 @@ document.addEventListener('DOMContentLoaded', async () => {
         form.reset();
         activeCategories = [];
         selectedPhoto = null;
+        readingPhoto = false;
+        photoReadId += 1;
+        delete imageStatus.dataset.error;
+        imageStatus.textContent = '';
+        submitEdit.disabled = false;
         categoryTags.replaceChildren();
         if (restoreFocus) {
             if (modalTrigger?.isConnected) modalTrigger.focus({ preventScroll: true });
             else searchInput?.focus({ preventScroll: true });
         }
+    }
+
+    function readFields() {
+        return {
+            nome: fields.nome.value.trim(),
+            descricao_produto: fields.descricao_produto.value.trim(),
+            estoque_total: fields.estoque_total.valueAsNumber,
+            cor: fields.cor.value.trim(),
+            archived: archiveInput.checked
+        };
     }
 
     function restoreGridFocus(productId) {
@@ -239,14 +268,16 @@ document.addEventListener('DOMContentLoaded', async () => {
         try {
             const product = await getProduto(id);
             document.getElementById('editProductId').value = product.id_produto;
-            document.getElementById('editName').value = product.nome || '';
-            document.getElementById('editDescription').value = product.descricao_produto || '';
-            document.getElementById('editStock').value = product.estoque_total ?? 0;
-            document.getElementById('editColor').value = product.cor || '';
+            for (const [name, input] of Object.entries(fields)) input.value = product[name] ?? '';
             archiveInput.checked = product.status_produto === 'Arquivado';
-            activeCategories = normalizeCategories(product.categorias);
+            initialFields = readFields();
+            initialCategories = normalizeCategories(product.categorias);
+            activeCategories = [...initialCategories];
+            originalPhoto = product.foto_produto;
             selectedPhoto = null;
-            setImagePreview(product.foto_produto);
+            delete imageStatus.dataset.error;
+            imageStatus.textContent = '';
+            setImagePreview(originalPhoto);
             renderCategoryTags();
             modalTrigger = trigger;
             previousOverflow = document.body.style.overflow;
@@ -259,19 +290,6 @@ document.addEventListener('DOMContentLoaded', async () => {
         }
     }
 
-    async function readImage(file) {
-        if (!file) return null;
-        if (!file.type.startsWith('image/')) throw new Error('Selecione um arquivo de imagem.');
-        if (file.size > 2 * 1024 * 1024) throw new Error('A imagem deve ter no máximo 2 MB.');
-
-        return new Promise((resolve, reject) => {
-            const reader = new FileReader();
-            reader.onload = () => resolve(reader.result);
-            reader.onerror = () => reject(new Error('Não foi possível ler a imagem.'));
-            reader.readAsDataURL(file);
-        });
-    }
-
     categoryInput.addEventListener('keydown', (event) => {
         if (event.key === 'Enter') {
             event.preventDefault();
@@ -281,12 +299,35 @@ document.addEventListener('DOMContentLoaded', async () => {
     categoryInput.addEventListener('change', () => addCategory(categoryInput.value));
 
     imageInput.addEventListener('change', async () => {
+        const currentReadId = ++photoReadId;
+        const file = imageInput.files[0];
+        selectedPhoto = null;
+        readingPhoto = Boolean(file);
+        submitEdit.disabled = readingPhoto;
+        setImagePreview(originalPhoto);
+        delete imageStatus.dataset.error;
+        imageStatus.textContent = file ? 'Lendo a foto…' : '';
+        if (!file) return;
+
         try {
-            selectedPhoto = await readImage(imageInput.files[0]);
-            setImagePreview(selectedPhoto);
+            const source = await prepareProductPhoto(file);
+            if (currentReadId === photoReadId) {
+                selectedPhoto = source;
+                setImagePreview(selectedPhoto);
+                delete imageStatus.dataset.error;
+                imageStatus.textContent = `Foto selecionada: ${file.name}.`;
+            }
         } catch (error) {
-            imageInput.value = '';
-            alert(error.message);
+            if (currentReadId === photoReadId) {
+                imageInput.value = '';
+                imageStatus.dataset.error = 'true';
+                imageStatus.textContent = error.message;
+            }
+        } finally {
+            if (currentReadId === photoReadId) {
+                readingPhoto = false;
+                submitEdit.disabled = false;
+            }
         }
     });
 
@@ -294,36 +335,38 @@ document.addEventListener('DOMContentLoaded', async () => {
 
     form.addEventListener('submit', async (event) => {
         event.preventDefault();
+        if (!initialFields || readingPhoto || submitEdit.disabled) return;
         if (activeCategories.length === 0) {
             alert('Informe ao menos uma categoria.');
             return;
         }
 
+        const changes = Object.fromEntries(Object.entries(readFields()).filter(([name, value]) => value !== initialFields[name]));
+        if (Object.hasOwn(changes, 'estoque_total')) changes.estoque_anterior = initialFields.estoque_total;
+        if (activeCategories.length !== initialCategories.length || activeCategories.some(category => !initialCategories.includes(category))) {
+            changes.categorias = activeCategories;
+        }
+        if (selectedPhoto) changes.foto_produto = selectedPhoto;
+        if (Object.keys(changes).length === 0) return closeModal();
+
         const productId = document.getElementById('editProductId').value;
-        const submit = form.querySelector('[type="submit"]');
-        submit.disabled = true;
+        submitEdit.disabled = true;
         deleteButton.disabled = true;
-        submit.textContent = 'Salvando…';
+        imageInput.disabled = true;
+        submitEdit.textContent = 'Salvando…';
 
         try {
-            await updateProduto(productId, {
-                nome: document.getElementById('editName').value,
-                descricao_produto: document.getElementById('editDescription').value,
-                estoque_total: document.getElementById('editStock').value,
-                cor: document.getElementById('editColor').value,
-                categorias: activeCategories,
-                archived: archiveInput.checked,
-                ...(selectedPhoto ? { foto_produto: selectedPhoto } : {})
-            });
+            await updateProduto(productId, changes);
             closeModal({ restoreFocus: false });
             await loadProducts();
             restoreGridFocus(productId);
         } catch (error) {
             alert(error.message || 'Não foi possível atualizar o item.');
         } finally {
-            submit.disabled = false;
+            submitEdit.disabled = false;
             deleteButton.disabled = false;
-            submit.textContent = 'Salvar alterações';
+            imageInput.disabled = false;
+            submitEdit.textContent = 'Salvar alterações';
         }
     });
 

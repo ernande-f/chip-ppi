@@ -69,14 +69,15 @@ const largeValidImage = {
 assert.ok(largeValidImage.buffer.length > 2 * 1024 * 1024, 'Imagem de teste deve exceder 2 MB');
 
 const app = express();
-app.use(express.json({ limit: '3mb' }));
+const parseProductJson = express.json({ limit: '8mb' });
 app.get('/api/session', (_req, res) => res.json({ user: { email: 'admin@example.test' }, profile: { nome: 'Equipe CHIP', nivel_acesso: 2 } }));
 app.get('/api/notificacoes', (_req, res) => res.json({ notificacoes: [], nao_lidas: 0 }));
 app.get('/api/categorias', (_req, res) => res.json({ categorias: [{ nome_categoria: 'Componentes' }] }));
 app.get('/api/produtos', (_req, res) => res.json({ produtos: [product], hasMore: false, isCatalogManager: true }));
 app.get('/api/produtos/1', (_req, res) => res.json({ produto: product }));
-app.post('/api/produtos', (req, res) => { writes.push(req.body); res.json({ produto: product }); });
-app.patch('/api/produtos/1', (req, res) => { writes.push(req.body); res.json({ produto: product }); });
+app.post('/api/produtos', parseProductJson, (req, res) => { writes.push(req.body); res.json({ produto: product }); });
+app.patch('/api/produtos/1', parseProductJson, (req, res) => { writes.push(req.body); res.json({ produto: product }); });
+app.use(express.json({ limit: '3mb' }));
 app.get('/', (_req, res) => res.send('<!doctype html><title>Cadastro concluído</title>'));
 app.use(express.static('frontend'));
 const server = app.listen(0, '127.0.0.1');
@@ -178,34 +179,51 @@ try {
         assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `Cadastro deve caber em ${width}px`);
 
         if (width === 320) {
-            const alertsBeforeInvalid = alerts.length;
-            await page.locator('#foto').setInputFiles({ name: 'documento.txt', mimeType: 'text/plain', buffer: Buffer.from('texto invalido') });
-            await page.waitForFunction(() => document.getElementById('foto').files.length === 0);
-            assert.equal(await page.locator('#btn-salvar').isDisabled(), true);
-            await assertPreviewHiddenAndCleared(page);
-            assert.equal(alerts.length, alertsBeforeInvalid + 1);
-            assert.match(alerts.at(-1), /arquivo de imagem/i);
-            assert.equal(await page.locator('#fotoStatus').getAttribute('data-error'), 'true');
+            const invalidCases = [
+                {
+                    file: { name: 'documento.txt', mimeType: 'text/plain', buffer: Buffer.from('texto invalido') },
+                    messagePattern: /JPG, PNG ou WebP|arquivo de imagem/i
+                },
+                {
+                    file: {
+                        name: 'animada.gif',
+                        mimeType: 'image/gif',
+                        buffer: Buffer.from('R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7', 'base64')
+                    },
+                    messagePattern: /JPG, PNG ou WebP/i
+                },
+                {
+                    file: { name: 'corrompida.png', mimeType: 'image/png', buffer: Buffer.from('not-a-valid-png') },
+                    messagePattern: /válida|corrompido/i
+                },
+                {
+                    file: { name: 'muito-grande.png', mimeType: 'image/png', buffer: Buffer.alloc(5 * 1024 * 1024 + 1, 1) },
+                    messagePattern: /5 MB/i
+                }
+            ];
 
-            const alertsBeforeCorrupt = alerts.length;
-            await page.locator('#foto').setInputFiles({ name: 'corrompida.png', mimeType: 'image/png', buffer: Buffer.from('not-a-valid-png') });
-            await page.waitForFunction(() => document.getElementById('foto').files.length === 0);
-            assert.equal(await page.locator('#btn-salvar').isDisabled(), true);
-            await assertPreviewHiddenAndCleared(page);
-            assert.equal(alerts.length, alertsBeforeCorrupt + 1);
-            assert.match(alerts.at(-1), /válida|corrompido/i);
+            for (const { file, messagePattern } of invalidCases) {
+                const alertsBefore = alerts.length;
+                await page.locator('#foto').setInputFiles(file);
+                await page.waitForFunction(() => document.getElementById('foto').files.length === 0);
+                assert.equal(await page.locator('#btn-salvar').isDisabled(), true);
+                await assertPreviewHiddenAndCleared(page);
+                assert.equal(alerts.length, alertsBefore + 1);
+                assert.match(alerts.at(-1), messagePattern);
+                assert.equal(await page.locator('#fotoStatus').getAttribute('data-error'), 'true');
+            }
 
             const alertsBeforeLarge = alerts.length;
             await page.locator('#foto').setInputFiles(largeValidImage);
             await page.waitForFunction(() => !document.getElementById('btn-salvar').disabled);
-            assert.equal(alerts.length, alertsBeforeLarge, 'Imagem > 2 MB válida deve ser otimizada sem alerta de erro');
-            const optimizedPreview = await assertPreviewVisible(page, {
-                mimePattern: /^data:image\/(webp|jpeg);base64,/,
+            assert.equal(alerts.length, alertsBeforeLarge, 'Imagem <= 5 MB válida deve ser aceita sem alerta de erro');
+            const preservedPreview = await assertPreviewVisible(page, {
+                mimePattern: /^data:image\/png;base64,/,
                 filename: 'foto-alta-resolucao.png'
             });
-            assert.match(optimizedPreview.statusText, /otimizada automaticamente/i);
-            assert.ok(optimizedPreview.src.length <= 2_800_000, 'Data URL otimizado deve respeitar limite do backend');
-            assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'Prévia otimizada deve caber em 320px');
+            assert.match(preservedPreview.statusText, /^Foto selecionada: foto-alta-resolucao\.png/i);
+            assert.ok(preservedPreview.src.length <= 7_200_000, 'Data URL deve respeitar o limite de 5 MB do arquivo');
+            assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'Prévia deve caber em 320px');
 
             await page.locator('#btnRemoverFoto').click();
             await assertPreviewHiddenAndCleared(page);
@@ -237,16 +255,27 @@ try {
         await page.keyboard.press('Enter');
         await create;
         await page.waitForURL(`${base}/`);
-        assert.match(writes.at(-1).foto_produto, /^data:image\/(png|jpe?g|webp|gif);base64,/i);
-        assert.ok(writes.at(-1).foto_produto.length <= 3_000_000, 'Payload de foto enviado deve respeitar o limite do servidor');
+        assert.match(writes.at(-1).foto_produto, /^data:image\/png;base64,/i);
+        assert.ok(writes.at(-1).foto_produto.length <= 7_200_000, 'Payload de foto enviado deve respeitar o limite do servidor');
 
         await page.goto(`${base}/pages/index-tec.html`);
         await page.locator('.btn-edit-item').first().click();
         await page.locator('#modalAlterar').waitFor({ state: 'visible' });
+        if (width === 320) {
+            await page.locator('#fileInput').setInputFiles({
+                name: 'animada.gif',
+                mimeType: 'image/gif',
+                buffer: Buffer.from('R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7', 'base64')
+            });
+            await page.waitForFunction(() => document.getElementById('editPhotoStatus').dataset.error === 'true');
+            assert.equal(await page.locator('#editPhotoStatus').getAttribute('data-error'), 'true');
+            assert.match(await page.locator('#editPhotoStatus').textContent(), /JPG, PNG ou WebP/i);
+        }
         await page.locator('#editColor').focus();
         await page.keyboard.press('Tab');
         await choosePhotoWithKeyboard(page, 'fileInput');
         await page.waitForFunction(() => document.getElementById('itemImagePreview').src.startsWith('data:image/png;base64,'));
+        assert.equal(await page.locator('#editPhotoStatus').getAttribute('data-error'), null);
         assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `Editor deve caber em ${width}px`);
         const update = page.waitForResponse(response => response.url().endsWith('/api/produtos/1') && response.request().method() === 'PATCH');
         await page.locator('.btn-concluir').focus();
@@ -256,7 +285,7 @@ try {
     }
     assert.deepEqual(errors, []);
     assert.equal(writes.length, 6);
-    console.log('OK: prévia acessível, compressão automática > 2 MB, limpeza em erro/remoção, alto contraste, zoom 200% e persistência no cadastro/editor em 320/390/1280px.');
+    console.log('OK: prévia acessível, envio direto até 5 MB em JPG/PNG/WebP, limpeza em erro/remoção, alto contraste, zoom 200%, #editPhotoStatus e persistência no cadastro/editor em 320/390/1280px.');
 } finally {
     await browser?.close();
     await new Promise(resolve => server.close(resolve));

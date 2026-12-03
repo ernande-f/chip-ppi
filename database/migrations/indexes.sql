@@ -31,10 +31,7 @@ CREATE INDEX IF NOT EXISTS idx_categorizar_produto
 CREATE INDEX IF NOT EXISTS idx_categorizar_categoria
     ON public.categorizar (id_categoria);
 
--- 5. Produtos: Ordenação alfabética e filtro por status/estoque
-CREATE INDEX IF NOT EXISTS idx_produto_nome_lower
-    ON public.produto (lower(nome));
-
+-- 5. Produtos: Filtro por status/estoque. A migração product_names cria o índice dos nomes.
 CREATE INDEX IF NOT EXISTS idx_produto_status_estoque
     ON public.produto (id_statusproduto, estoque_total);
 
