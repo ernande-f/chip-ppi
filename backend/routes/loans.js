@@ -19,7 +19,7 @@ router.post('/pedidos/:id/renovacoes', verifySessionAuth, async (req, res) => {
     if (isStaff(req.profile)) return res.status(403).json({ success: false, message: 'Somente solicitantes podem pedir renovação.' });
     try {
         const pedido = await requestOrderRenewal(req.profile.id_usuario, req.params.id,
-            { requestedDate: req.body.requestedDate, justification: req.body.justification, ip: req.ip });
+            { requestedDate: req.body?.requestedDate, justification: req.body?.justification, ip: req.ip });
         return res.status(201).json({ success: true, pedido });
     } catch (error) { return sendError(res, error); }
 });
@@ -28,7 +28,7 @@ router.patch('/gestao/pedidos/:id/renovacoes/:renewalId', verifySessionAuth, asy
     if (!isStaff(req.profile)) return res.status(403).json({ success: false, message: 'Acesso negado.' });
     try {
         const pedido = await decideOrderRenewal(req.profile.id_usuario, req.params.id, req.params.renewalId,
-            { approved: req.body.approved, reason: req.body.reason, ip: req.ip });
+            { approved: req.body?.approved, reason: req.body?.reason, ip: req.ip });
         return res.json({ success: true, pedido });
     } catch (error) { return sendError(res, error); }
 });

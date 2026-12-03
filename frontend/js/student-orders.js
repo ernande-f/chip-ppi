@@ -326,8 +326,10 @@ function openOrderModal(order) {
         renewals.appendChild(createElement('h3', 'modal-subtitle', 'Renovações'));
         order.renovacoes.forEach(renewal => {
             const record = createElement('div', 'return-record');
-            record.append(createElement('strong', null, `${renewal.status} · Prazo solicitado: ${formatDate(renewal.data_estendida)}`),
-                createElement('p', null, `Justificativa: ${renewal.justificativa_estendimento}`));
+            record.append(createElement('strong', null, `${renewal.status} · Prazo solicitado: ${formatDate(renewal.data_estendida)}`));
+            if (renewal.justificativa_estendimento) {
+                record.append(createElement('p', null, `Justificativa: ${renewal.justificativa_estendimento}`));
+            }
             if (renewal.motivo_recusa) record.appendChild(createElement('p', null, `Motivo: ${renewal.motivo_recusa}`));
             renewals.appendChild(record);
         });

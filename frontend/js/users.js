@@ -5,6 +5,7 @@ import { filterHistoryPeriod } from './order-history.js';
 const $ = id => document.getElementById(id);
 const role = level => ['Solicitante', 'Técnico', 'Administrador'][level] || 'Solicitante';
 const date = value => value ? value.slice(0, 10).split('-').reverse().join('/') : '—';
+const isAnonymized = user => Boolean(user.anonimizado_em || (!user.email && !user.status_conta));
 let profile, page = 1, totalPages = 0, users = [], selectedId = null, selectedUser = null, detailRequest = 0, listRequest = 0;
 
 async function request(url, options) {
@@ -22,6 +23,7 @@ function paragraph(text, className) {
 }
 
 function statusText(user) {
+    if (isAnonymized(user)) return 'Conta anonimizada';
     if (!user.status_conta) return `Bloqueada manualmente${user.motivo_bloqueio ? `: ${user.motivo_bloqueio}` : ''}`;
     if (user.bloqueio_automatico_ativo) return `Bloqueada por atraso até ${date(user.bloqueio_automatico_ate)}`;
     return 'Conta liberada';
@@ -89,7 +91,7 @@ async function loadUsers() {
             button.textContent = 'Ver conta e pedidos';
             button.setAttribute('aria-label', `Ver conta e pedidos de ${user.nome}`);
             button.addEventListener('click', () => showUser(user.id_usuario));
-            li.append(heading, paragraph(user.email, 'management-email'), paragraph(role(user.nivel_acesso)), paragraph(statusText(user)), button);
+            li.append(heading, paragraph(user.email || 'E-mail removido por anonimização', 'management-email'), paragraph(role(user.nivel_acesso)), paragraph(statusText(user)), button);
             return li;
         }));
     } catch (error) {
@@ -132,10 +134,10 @@ async function showUser(id, { focus = true } = {}) {
         if (currentRequest !== detailRequest) return;
         selectedUser = usuario;
         $('userDetailTitle').textContent = usuario.nome;
-        $('detailEmail').textContent = usuario.email;
+        $('detailEmail').textContent = usuario.email || 'E-mail removido por anonimização';
         $('detailStatus').textContent = `${role(usuario.nivel_acesso)} · ${statusText(usuario)}`;
         $('detailPenalty').textContent = usuario.bloqueio_automatico_ate ? `Penalidade por atraso: ${usuario.bloqueio_automatico_ativo ? 'vigente até' : 'encerrada em'} ${date(usuario.bloqueio_automatico_ate)}. A liberação automática ocorre nessa data.` : '';
-        $('userEdit').hidden = profile.nivel_acesso !== 2;
+        $('userEdit').hidden = profile.nivel_acesso !== 2 || isAnonymized(usuario);
         $('editUserName').value = usuario.nome;
         $('editUserRole').value = String(usuario.nivel_acesso);
         $('editUserRole').disabled = String(profile.id_usuario) === selectedId;

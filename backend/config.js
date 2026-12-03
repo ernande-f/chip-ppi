@@ -41,6 +41,10 @@ function trustProxy(value) {
 }
 
 export function getServerConfig(env = process.env) {
+    const dataRetention = env.DATA_RETENTION_ENABLED;
+    if (dataRetention && !['true', 'false'].includes(dataRetention)) {
+        throw new Error('DATA_RETENTION_ENABLED deve ser true ou false.');
+    }
     return {
         appUrl: appUrl(env),
         production: env.NODE_ENV === 'production',
@@ -48,7 +52,10 @@ export function getServerConfig(env = process.env) {
         port: integer(env.PORT, 'PORT', 3000, 0, 65535),
         trustProxy: trustProxy(env.TRUST_PROXY),
         globalRateLimit: integer(env.GLOBAL_RATE_LIMIT_MAX, 'GLOBAL_RATE_LIMIT_MAX', 500),
-        authRateLimit: integer(env.AUTH_RATE_LIMIT_MAX, 'AUTH_RATE_LIMIT_MAX', 100)
+        accountRateLimit: integer(env.ACCOUNT_RATE_LIMIT_MAX, 'ACCOUNT_RATE_LIMIT_MAX', 500),
+        imageRateLimit: integer(env.IMAGE_RATE_LIMIT_MAX, 'IMAGE_RATE_LIMIT_MAX', 2000),
+        authRateLimit: integer(env.AUTH_RATE_LIMIT_MAX, 'AUTH_RATE_LIMIT_MAX', 100),
+        dataRetentionEnabled: dataRetention === 'true'
     };
 }
 

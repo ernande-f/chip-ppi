@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
-import { readFile } from 'node:fs/promises';
 import { once } from 'node:events';
 import postgres from 'postgres';
 import express from 'express';
 import cookieParser from 'cookie-parser';
+import { applySchema, schemaPaths } from './schema-files.mjs';
 
 const adminUrl = process.env.TEST_DATABASE_URL;
 if (!adminUrl || !['localhost', '127.0.0.1'].includes(new URL(adminUrl).hostname)) throw new Error('Defina TEST_DATABASE_URL para PostgreSQL local de testes.');
@@ -21,11 +21,9 @@ try {
     db = (await import('../backend/db.js')).default;
     const setup = await db.reserve();
     try {
-        await setup.unsafe(await readFile('database/schema.sql', 'utf8'));
+        await applySchema(setup, schemaPaths.slice(0, 1));
         await setup`INSERT INTO notificacao (mensagem,data_notificacao) VALUES ('Notificação legada',current_date - 5)`;
-        for (const migration of ['google_login', 'reservations', 'google_only', 'indexes', 'session_version', 'pickup_deadline', 'return_conditions', 'loan_renewals', 'user_management', 'notifications', 'inventory_usage', 'remove_cpf', 'report_indexes']) {
-            await setup.unsafe(await readFile(`database/migrations/${migration}.sql`, 'utf8'));
-        }
+        await applySchema(setup, schemaPaths.slice(1));
     } finally { setup.release(); }
     assert.equal((await db`SELECT criada_em::date = current_date - 5 AS preserved FROM notificacao WHERE mensagem = 'Notificação legada'`)[0].preserved, true);
     const { upsertGoogleUserProfile } = await import('../backend/services/userProfile.js');

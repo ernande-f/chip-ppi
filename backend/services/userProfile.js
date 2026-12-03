@@ -6,14 +6,15 @@ export async function upsertGoogleUserProfile({ sub, email, name }) {
         // Serializa primeiros logins da mesma conta; preserva perfil e permissões existentes.
         await db`SELECT pg_advisory_xact_lock(hashtext(${sub}))`;
         const [existing] = await db`
-            SELECT * FROM usuario WHERE google_sub = ${sub} OR lower(email) = ${email}
+            SELECT * FROM usuario WHERE anonimizado_em IS NULL AND (google_sub = ${sub} OR lower(email) = ${email})
             ORDER BY (google_sub = ${sub}) DESC NULLS LAST FOR UPDATE
         `;
         if (existing) {
             if (existing.google_sub && existing.google_sub !== sub) throw new Error('Conta Google já vinculada.');
             const [profile] = await db`
                 UPDATE usuario SET google_sub = ${sub}, auth_provider = 'google',
-                    auth_user_id = COALESCE(auth_user_id, ${randomUUID()}), email = ${email}
+                    auth_user_id = COALESCE(auth_user_id, ${randomUUID()}), email = ${email},
+                    ultima_atividade_em = current_date
                 WHERE id_usuario = ${existing.id_usuario} RETURNING *,
                     COALESCE(bloqueio_automatico_ate > current_date, false) AS bloqueio_automatico_ativo
             `;
@@ -53,7 +54,7 @@ export function getAccessLevelLabel(level, email) {
 export async function getProfileByAuthUserId(authUserId) {
     const [profile] = await sql`
         SELECT id_usuario, auth_user_id, google_sub, auth_provider, session_version, nome, email, nivel_acesso, status_conta,
-            motivo_bloqueio, bloqueio_automatico_ate::text,
+            motivo_bloqueio, bloqueio_automatico_ate::text, ultima_atividade_em < current_date AS registrar_atividade,
             COALESCE(bloqueio_automatico_ate > current_date, false) AS bloqueio_automatico_ativo
         FROM usuario
         WHERE auth_user_id = ${authUserId}

@@ -4,6 +4,9 @@ import {
 } from '../services/sessionAuth.js';
 import { getProfileByAuthUserId } from '../services/userProfile.js';
 import { AccountAccessError, assertAccountIsActive } from '../services/accountValidation.js';
+import { recordUserActivity } from '../services/dataRetention.js';
+
+const sessionCheck = Symbol('sessionCheck');
 
 function handleUnauthorized(req, res, message) {
     const acceptsHtml = ['GET', 'HEAD'].includes(req.method) && !req.originalUrl.startsWith('/api/');
@@ -26,21 +29,31 @@ function handleForbidden(req, res, message) {
     return res.status(403).json({ success: false, message });
 }
 
-async function attachActiveProfile(req) {
-    if (req.user.auth_provider !== 'google') throw new AccountAccessError('Entre novamente com Google.');
-    req.profile = await getProfileByAuthUserId(req.user.id);
-    assertAccountIsActive(req.profile);
-    if (req.profile.auth_provider !== 'google' || !req.profile.google_sub) throw new AccountAccessError('Entre novamente com Google.');
-    if (req.user.session_version !== req.profile.session_version) throw new AccountAccessError('Sua sessão foi encerrada. Entre novamente.');
+async function loadActiveSession(req) {
+    const bearer = req.headers.authorization?.match(/^Bearer ([^\s]+)$/i)?.[1];
+    const token = req.cookies?.authcookie || bearer;
+    if (!token) return null;
+
+    const user = verifySessionToken(token);
+    const profile = await getProfileByAuthUserId(user.id);
+    assertAccountIsActive(profile);
+    if (profile.auth_provider !== 'google' || !profile.google_sub) throw new AccountAccessError('Entre novamente com Google.');
+    if (user.session_version !== profile.session_version) throw new AccountAccessError('Sua sessão foi encerrada. Entre novamente.');
+    if (profile.registrar_atividade) {
+        await recordUserActivity(profile).catch(err => console.error('Erro ao registrar atividade:', err));
+    }
+    req.user = user;
+    req.profile = profile;
+    return profile;
+}
+
+export function getActiveSession(req) {
+    return req[sessionCheck] ??= loadActiveSession(req);
 }
 
 export async function optionalSessionAuth(req, res, next) {
-    const token = req.cookies?.authcookie || req.headers.authorization?.split(' ')[1];
-    if (!token) return next();
     try {
-        req.user = verifySessionToken(token);
-        await attachActiveProfile(req);
-        return next();
+        await getActiveSession(req);
     } catch (error) {
         if (error instanceof AccountAccessError || ['TokenExpiredError', 'JsonWebTokenError', 'NotBeforeError'].includes(error.name)) {
             clearSessionCookie(res);
@@ -50,25 +63,14 @@ export async function optionalSessionAuth(req, res, next) {
         }
         return next(error);
     }
+    return next();
 }
 
 export async function verifySessionAuth(req, res, next) {
-    // Se o middleware global (server.js) já verificou a sessão neste request,
-    // reaproveita o resultado sem consultar o banco novamente.
-    if (req._authVerified && req.profile) {
-        return next();
-    }
-
     try {
-        const token = req.cookies?.authcookie || req.headers.authorization?.split(' ')[1];
-
-        if (!token) {
+        if (!await getActiveSession(req)) {
             return handleUnauthorized(req, res, 'Sessão não fornecida.');
         }
-
-        req.user = verifySessionToken(token);
-        await attachActiveProfile(req);
-        return next();
     } catch (error) {
         if (error instanceof AccountAccessError) {
             return handleForbidden(req, res, error.message);
@@ -82,4 +84,5 @@ export async function verifySessionAuth(req, res, next) {
         console.error('Erro ao verificar sessão:', error);
         return res.status(500).json({ error: 'Erro interno do servidor' });
     }
+    return next();
 }
