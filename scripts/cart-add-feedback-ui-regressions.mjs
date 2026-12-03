@@ -81,11 +81,33 @@ try {
         pending.json({ success: true });
         await cart.waitFor();
     }
+
+    await page.goto(`${base}/pages/pagina-inicial.html`);
+    const details = page.getByRole('button', { name: `Ver detalhes de ${product.nome}` });
+    const dialog = page.getByRole('dialog', { name: product.nome });
+    const dialogAdd = dialog.getByRole('button', { name: `Adicionar ao carrinho: ${product.nome}` });
+    const cardAdd = page.locator('#catalogGrid .add-btn');
+    await details.click();
+    const sentFromDetails = once(app, 'cart-request');
+    await dialogAdd.click();
+    await sentFromDetails;
+    assert.match(await dialog.getByRole('status').innerText(), /Adicionando 1 unidade/);
+    await page.keyboard.press('Escape');
+    assert.equal(await cardAdd.isDisabled(), true, 'O mesmo item deve aguardar a solicitação pendente no catálogo.');
+    pending.json({ success: true });
+    await page.locator('#catalogGrid').getByRole('link', { name: 'Ver carrinho' }).waitFor();
+    await details.click();
+    assert.equal(await dialog.getByRole('link', { name: 'Ver carrinho' }).getAttribute('href'), '/pedidos');
+
     signedIn = false;
     const beforeVisitor = requests.length;
     await page.goto(`${base}/pages/pagina-inicial.html`);
     const visitor = page.getByRole('button', { name: `Entre para solicitar este item: ${product.nome}`, exact: true });
     await visitor.click();
+    await page.waitForURL(`${base}/login`);
+    await page.goto(`${base}/pages/pagina-inicial.html`);
+    await details.click();
+    await dialog.getByRole('button', { name: `Entre para solicitar este item: ${product.nome}` }).click();
     await page.waitForURL(`${base}/login`);
     assert.equal(requests.length, beforeVisitor, 'Visitantes devem entrar antes de solicitar.');
     assert.deepEqual(errors, []);

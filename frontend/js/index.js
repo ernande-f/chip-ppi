@@ -11,34 +11,36 @@ let signedIn = false;
 
 const FALLBACK_IMAGE = '/assets/electronic_components_1_1774913851066.png';
 
-function createProductCard(product) {
+function createProductPhoto(product, source = product.foto_produto) {
+    const imageElement = document.createElement('img');
+    imageElement.alt = source ? `Foto de ${product.nome}` : '';
+    imageElement.referrerPolicy = 'no-referrer';
+    imageElement.addEventListener('error', () => {
+        imageElement.alt = '';
+        imageElement.src = FALLBACK_IMAGE;
+    }, { once: true });
+    imageElement.src = source || FALLBACK_IMAGE;
+    return imageElement;
+}
+
+function createProductCard(product, showProductDetails) {
     const card = document.createElement('article');
     card.className = 'card item-card';
 
     const image = document.createElement('div');
     image.className = 'item-image';
-    const imageElement = document.createElement('img');
-    imageElement.src = product.foto_produto || FALLBACK_IMAGE;
-    imageElement.alt = `Foto de ${product.nome}`;
+    const imageElement = createProductPhoto(product);
     imageElement.loading = 'lazy';
-    imageElement.referrerPolicy = 'no-referrer';
-    function useFallback() {
-        imageElement.onerror = null;
-        imageElement.src = FALLBACK_IMAGE;
-    }
-    imageElement.onerror = useFallback;
     image.appendChild(imageElement);
 
     const info = document.createElement('div');
     info.className = 'item-info';
 
     const title = document.createElement('h3');
-    title.id = `product-title-${product.id_produto}`;
     title.textContent = product.nome;
     info.appendChild(title);
 
     const description = document.createElement('p');
-    description.id = `product-description-${product.id_produto}`;
     description.className = 'desc';
     description.textContent = product.descricao_produto;
     info.appendChild(description);
@@ -48,8 +50,8 @@ function createProductCard(product) {
     info.appendChild(quantity);
 
     const metadata = document.createElement('p');
-    const categories = Array.isArray(product.categorias) ? product.categorias.join(', ') : '';
-    metadata.textContent = `${categories || 'Sem categoria'}${product.cor ? ` · ${product.cor}` : ''}`;
+    const categories = (Array.isArray(product.categorias) && product.categorias.join(', ')) || 'Sem categoria';
+    metadata.textContent = `${categories}${product.cor ? ` · ${product.cor}` : ''}`;
     info.appendChild(metadata);
 
     const detailsButton = document.createElement('button');
@@ -57,21 +59,8 @@ function createProductCard(product) {
     detailsButton.type = 'button';
     detailsButton.textContent = 'Ver detalhes';
     detailsButton.setAttribute('aria-label', `Ver detalhes de ${product.nome}`);
-    detailsButton.setAttribute('aria-expanded', 'false');
-    detailsButton.setAttribute('aria-controls', `${title.id} ${description.id}`);
-    detailsButton.addEventListener('click', () => {
-        const expanded = card.classList.toggle('is-expanded');
-        detailsButton.setAttribute('aria-expanded', String(expanded));
-        detailsButton.textContent = expanded ? 'Recolher detalhes' : 'Ver detalhes';
-        detailsButton.setAttribute('aria-label', `${detailsButton.textContent} de ${product.nome}`);
-        if (expanded && product.foto_produto?.endsWith('/foto?size=thumb')) {
-            const fullPhoto = product.foto_produto.split('?')[0];
-            if (imageElement.getAttribute('src') !== fullPhoto) {
-                imageElement.onerror = useFallback;
-                imageElement.src = fullPhoto;
-            }
-        }
-    });
+    detailsButton.setAttribute('aria-haspopup', 'dialog');
+    detailsButton.setAttribute('aria-controls', 'productDetails');
     info.appendChild(detailsButton);
 
     const addButton = document.createElement('button');
@@ -79,37 +68,59 @@ function createProductCard(product) {
     addButton.type = 'button';
     addButton.title = `${signedIn ? 'Adicionar ao carrinho' : 'Entre para solicitar este item'}: ${product.nome}`;
     addButton.setAttribute('aria-label', addButton.title);
-    addButton.textContent = '+';
     const feedback = document.createElement('p');
     feedback.className = 'product-cart-feedback';
     feedback.setAttribute('role', 'status');
     feedback.setAttribute('aria-live', 'polite');
     feedback.setAttribute('aria-atomic', 'true');
-    addButton.addEventListener('click', async () => {
+
+    const detailAddButton = addButton.cloneNode();
+    const detailFeedback = feedback.cloneNode();
+    const detailAddLabel = signedIn ? 'Adicionar ao carrinho' : 'Entre para solicitar este item';
+    const cartControls = [
+        { button: addButton, status: feedback, label: '+', pendingLabel: '…' },
+        { button: detailAddButton, status: detailFeedback, label: detailAddLabel, pendingLabel: 'Adicionando…' }
+    ];
+
+    function updateCartControls(message, { pending = false, added = false } = {}) {
+        for (const { button, status, label, pendingLabel } of cartControls) {
+            button.disabled = pending;
+            button.setAttribute('aria-label', pending ? `Adicionando ao carrinho: ${product.nome}` : button.title);
+            button.textContent = pending ? pendingLabel : label;
+            status.textContent = message;
+            if (added) {
+                const cartLink = document.createElement('a');
+                cartLink.href = '/pedidos';
+                cartLink.textContent = 'Ver carrinho';
+                status.append(' ', cartLink);
+            }
+        }
+    }
+
+    async function addToCart(event) {
         if (!signedIn) {
             window.location.href = '/login';
             return;
         }
-        const hadFocus = document.activeElement === addButton;
-        addButton.disabled = true;
-        addButton.setAttribute('aria-label', `Adicionando ao carrinho: ${product.nome}`);
-        addButton.textContent = '…';
-        feedback.textContent = `Adicionando 1 unidade de ${product.nome}…`;
+        const button = event.currentTarget;
+        const hadFocus = document.activeElement === button;
+        updateCartControls(`Adicionando 1 unidade de ${product.nome}…`, { pending: true });
 
         try {
             await addItemCarrinho(product.id_produto, 1);
-            const cartLink = document.createElement('a');
-            cartLink.href = '/pedidos';
-            cartLink.textContent = 'Ver carrinho';
-            feedback.replaceChildren(document.createTextNode(`1 unidade de ${product.nome} adicionada ao carrinho. `), cartLink);
+            updateCartControls(`1 unidade de ${product.nome} adicionada ao carrinho.`, { added: true });
         } catch (error) {
-            feedback.textContent = error.message || 'Não foi possível adicionar o item ao carrinho. Tente novamente.';
-        } finally {
-            addButton.disabled = false;
-            addButton.setAttribute('aria-label', addButton.title);
-            addButton.textContent = '+';
-            if (hadFocus && document.activeElement === document.body) addButton.focus();
+            updateCartControls(error.message || 'Não foi possível adicionar o item ao carrinho. Tente novamente.');
         }
+        if (hadFocus && document.activeElement === document.body) button.focus();
+    }
+
+    for (const { button, label } of cartControls) {
+        button.textContent = label;
+        button.addEventListener('click', addToCart);
+    }
+    detailsButton.addEventListener('click', () => {
+        showProductDetails(product, categories, detailsButton, [detailAddButton, detailFeedback]);
     });
     info.append(addButton, feedback);
 
@@ -188,7 +199,36 @@ document.addEventListener('DOMContentLoaded', async () => {
     const grid = document.getElementById('catalogGrid');
     const recentOrders = document.getElementById('recentOrders');
     const headerAvatar = document.getElementById('headerAvatar');
+    const detailsDialog = document.getElementById('productDetails');
+    const detailPhoto = document.getElementById('productDetailPhoto');
+    const detailActions = document.getElementById('productDetailActions');
     let debounce;
+    let detailsTrigger;
+
+    detailsDialog.querySelector('.product-detail-close').addEventListener('click', () => detailsDialog.close());
+    detailsDialog.addEventListener('close', () => {
+        if (detailsDialog.open) return;
+        detailActions.replaceChildren();
+        detailPhoto.replaceChildren();
+        if (!detailsTrigger.isConnected) searchInput.focus({ preventScroll: true });
+    });
+
+    function showProductDetails(product, categories, trigger, cartControls) {
+        const photo = product.foto_produto?.endsWith('/foto?size=thumb')
+            ? product.foto_produto.split('?')[0] : product.foto_produto;
+        document.getElementById('productDetailTitle').textContent = product.nome;
+        document.getElementById('productDetailDescription').textContent = product.descricao_produto || 'Sem descrição.';
+        document.getElementById('productDetailStock').textContent = `${product.estoque_total} ${Number(product.estoque_total) === 1 ? 'unidade' : 'unidades'}`;
+        document.getElementById('productDetailCategories').textContent = categories;
+        document.getElementById('productDetailColor').textContent = product.cor || 'Não informada';
+        detailPhoto.replaceChildren(createProductPhoto(product, photo));
+        detailActions.replaceChildren(...cartControls);
+
+        detailsTrigger = trigger;
+        trigger.focus({ preventScroll: true });
+        detailsDialog.showModal();
+        detailsDialog.scrollTop = 0;
+    }
 
     let currentPage = 1;
     let hasMore = true;
@@ -254,7 +294,7 @@ document.addEventListener('DOMContentLoaded', async () => {
                 return;
             }
 
-            products.forEach((product) => grid.appendChild(createProductCard(product)));
+            products.forEach((product) => grid.appendChild(createProductCard(product, showProductDetails)));
 
             hasMore = products.hasMore ?? (products.length === PAGE_LIMIT);
             currentPage++;
