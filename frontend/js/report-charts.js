@@ -211,7 +211,9 @@ export function renderTimeSeriesChart(container, series) {
         retiradasPts.push({ x: cx, y: retY, val: ret, label: pt.label });
         devolucoesPts.push({ x: cx, y: devY, val: dev, label: pt.label });
 
-        if (index % labelStride === 0 || index === pontos.length - 1) {
+        const lastIndex = pontos.length - 1;
+        const minGap = labelStride === 1 ? 0 : Math.floor(labelStride / 2);
+        if (index === lastIndex || (index % labelStride === 0 && lastIndex - index > minGap)) {
             svg.appendChild(svgEl('text', {
                 x: cx, y: height - 12,
                 'text-anchor': 'middle',

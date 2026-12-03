@@ -649,10 +649,6 @@
         background: var(--contrast-line);
     }
 
-    :root[data-contrast="high"] .notification-card.unread::before {
-        background: var(--contrast-accent);
-    }
-
     :root[data-contrast="high"] .notification-state.is-unread {
         background: var(--contrast-accent);
         color: var(--contrast-ink);
@@ -697,10 +693,16 @@
         color: var(--contrast-ink);
         border-color: var(--contrast-accent);
     }
+
+    :root[data-contrast="high"] .notification-page .btn-empty-action:hover:not(:disabled) {
+        background: var(--primary-orange-hover);
+        color: var(--contrast-ink);
+        border-color: var(--primary-orange-hover);
+    }
 }
 
 @media (forced-colors: active) {
-    .notification-card.unread::before {
-        background: Highlight;
+    .notification-card.unread {
+        border-color: Highlight;
     }
 }

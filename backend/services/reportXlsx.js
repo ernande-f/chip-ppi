@@ -458,7 +458,7 @@ function addUsageSheet(workbook, report) {
         styleTableHeader(sheet.addRow([]), ['Item', 'Unidades pedidas', 'Unidades retiradas', 'Registros em 100%', 'Acervo'],
             ['left', 'right', 'right', 'right', 'left']);
         if (!report.comparacao_itens.length) {
-            styleDataRow(sheet.addRow([]), ['Nenhum item neste recorte.'], { muted: true });
+            styleDataRow(sheet.addRow([]), ['Nenhum item neste recorte.', '', '', '', ''], { muted: true });
         }
         report.comparacao_itens.forEach((item, index) => {
             styleDataRow(sheet.addRow([]), [
@@ -567,7 +567,7 @@ function addItemsAndUsersSheet(workbook, report) {
         styleTableHeader(sheet.addRow([]), ['Item', 'Unidades solicitadas', 'Pedidos', 'Recebidas', 'Danificadas', 'Taxa de danos'],
             ['left', 'right', 'right', 'right', 'right', 'right']);
         if (!itens.length) {
-            styleDataRow(sheet.addRow([]), ['Nenhum item solicitado no filtro.'], { muted: true });
+            styleDataRow(sheet.addRow([]), ['Nenhum item solicitado no filtro.', '', '', '', '', ''], { muted: true });
         }
         itens.forEach((item, i) => {
             const recebidas = toNum(item.recebidas) ?? 0;
@@ -594,13 +594,13 @@ function addItemsAndUsersSheet(workbook, report) {
         writeDemandRanking('Itens menos solicitados (com pelo menos uma unidade pedida)', report.procura.menos_solicitados);
         commitBlankRow(sheet);
         styleSectionRow(sheet.addRow([]), 6, 'Itens do acervo atual sem pedidos no filtro');
-        styleTableHeader(sheet.addRow([]), ['Item', 'Unidades solicitadas'], ['left', 'right']);
+        styleTableHeader(sheet.addRow([]), ['Item', 'Unidades solicitadas', '', '', '', ''], ['left', 'right', 'left', 'left', 'left', 'left']);
         if (!report.procura.sem_solicitacao.length) {
-            styleDataRow(sheet.addRow([]), ['Nenhum item do acervo com zero pedidos neste recorte.'], { muted: true, wrapColumns: [0] });
+            styleDataRow(sheet.addRow([]), ['Nenhum item do acervo com zero pedidos neste recorte.', '', '', '', '', ''], { muted: true, wrapColumns: [0] });
         }
         report.procura.sem_solicitacao.forEach((item, index) => {
-            styleDataRow(sheet.addRow([]), [item.nome, 0], { zebra: index % 2 === 1, formats: [null, '#,##0'],
-                alignments: ['left', 'right'], wrapColumns: [0] });
+            styleDataRow(sheet.addRow([]), [item.nome, 0, '', '', '', ''], { zebra: index % 2 === 1, formats: [null, '#,##0', null, null, null, null],
+                alignments: ['left', 'right', 'left', 'left', 'left', 'left'], wrapColumns: [0] });
         });
     }
 

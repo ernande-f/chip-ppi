@@ -92,10 +92,9 @@ try {
         assert.equal(await page.locator('#unreadCountBadge').innerText(), '3');
         assert.ok(await page.locator('.notification-card.unread').first().evaluate(node => {
             const style = getComputedStyle(node);
-            const stripe = getComputedStyle(node, '::before');
-            return style.borderLeftWidth === style.borderRightWidth
-                && style.borderLeftColor === style.borderRightColor
-                && stripe.width === '4px';
+            return ['Top', 'Right', 'Bottom', 'Left'].every(side =>
+                style[`border${side}Width`] === '2px' && style[`border${side}Color`] === 'rgb(242, 169, 51)')
+                && node.querySelector('.notification-state')?.textContent === 'Não lida';
         }));
         assert.ok(await page.evaluate(() => {
             const targets = [...document.querySelectorAll('#filterAll, #unreadOnly, #readAll, #previousPage, #nextPage, #notificationsList a, #notificationsList button')];

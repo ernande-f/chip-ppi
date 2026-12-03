@@ -20,7 +20,6 @@ const orders = [12, 17].map(id => ({ id_pedido: id, id_usuario: 1, usuario_nome:
 const hrefs = ['/pedidos?id_pedido=12', '/pedidos.html?id_pedido=17', '/usuarios.html?id_usuario=22', 'https://evil.invalid/pedidos'];
 const detailRequests = [];
 const app = express();
-app.use((req, _res, next) => { req.profile = profile(); req._authVerified = true; next(); });
 app.get('/api/session', (_req, res) => res.json({ user: { email: profile().email }, profile: profile() }));
 app.get('/api/carrinho', (_req, res) => res.json({ itens: [] }));
 app.get('/api/pedidos', (_req, res) => res.json({ pedidos: orders }));
@@ -33,8 +32,13 @@ app.get('/api/gestao/usuarios/:id/pedidos', (req, res) => {
     detailRequests.push(req.params.id);
     res.json({ usuario: { id_usuario: req.params.id, nome: 'Conta vinculada', email: 'conta@example.invalid', nivel_acesso: 0, status_conta: true }, pedidos: [] });
 });
+app.get('/pedidos', (req, res) => {
+    const id = req.query.id_pedido;
+    const query = typeof id === 'string' && /^[1-9]\d*$/.test(id) && Number.isSafeInteger(Number(id)) ? `?id_pedido=${id}` : '';
+    res.redirect(staff ? `/pedidos.html${query}` : `/pages/seus-pedidos.html${query}`);
+});
 app.use(express.static('frontend'));
-app.use((await import('../backend/routes/pages.js')).default);
+app.use(express.static('frontend/pages'));
 const server = app.listen(0, '127.0.0.1');
 await once(server, 'listening');
 const base = `http://127.0.0.1:${server.address().port}`;

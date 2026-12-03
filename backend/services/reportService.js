@@ -1,6 +1,9 @@
 import sql from '../db.js';
 import { ORDER_STATUS } from './orderRules.js';
 
+const MAX_REPORT_RANGE_DAYS = 3660;
+const DAY_MS = 86_400_000;
+
 export class ReportValidationError extends Error {}
 
 export function validateReportFilters(filters, defaults) {
@@ -15,6 +18,10 @@ export function validateReportFilters(filters, defaults) {
         }
     }
     if (inicio > fim) throw new ReportValidationError('A data inicial deve ser anterior ou igual à data final.');
+    const rangeDays = (Date.parse(`${fim}T00:00:00Z`) - Date.parse(`${inicio}T00:00:00Z`)) / DAY_MS + 1;
+    if (rangeDays > MAX_REPORT_RANGE_DAYS) {
+        throw new ReportValidationError('Selecione um intervalo de até 10 anos.');
+    }
     if (typeof status !== 'string' || (status && !Object.values(ORDER_STATUS).includes(status))) {
         throw new ReportValidationError('Selecione uma situação de pedido válida.');
     }

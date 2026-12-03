@@ -314,19 +314,27 @@ const GROUP_ORDER = [
     { key: 'anteriores', label: 'Anteriores' }
 ];
 
+const TOOLBAR_CONTROL_IDS = ['filterAll', 'unreadOnly', 'readAll', 'previousPage', 'nextPage'];
+
 async function loadNotifications(focus = document.activeElement, targetPage = null, targetFilter = null) {
     if (busy) {
+        const pendingCard = focus?.closest?.('[data-notification-id]') || null;
+        const pendingCards = pendingCard ? [...el('notificationsList').querySelectorAll('[data-notification-id]')] : [];
         pendingReload = {
             focus,
             targetPage: targetPage ?? pendingReload?.targetPage ?? null,
             targetFilter: targetFilter ?? pendingReload?.targetFilter ?? null,
-            cardId: focus?.closest?.('[data-notification-id]')?.dataset.notificationId || null
+            cardId: pendingCard?.dataset.notificationId || null,
+            cardIndex: pendingCard ? pendingCards.indexOf(pendingCard) : -1
         };
         return;
     }
     busy = true;
     const list = el('notificationsList');
     const getCards = () => [...list.querySelectorAll('[data-notification-id]')];
+    if (TOOLBAR_CONTROL_IDS.includes(document.activeElement?.id)) {
+        focus = document.activeElement;
+    }
     let focusedCard = focus && list.contains(focus) ? focus.closest('[data-notification-id]') : null;
     let focusedIndex = focusedCard ? getCards().indexOf(focusedCard) : -1;
     const prevDisabled = {
@@ -419,11 +427,21 @@ async function loadNotifications(focus = document.activeElement, targetPage = nu
         if (pendingReload) {
             const next = pendingReload;
             pendingReload = null;
-            const nextCard = next.cardId
+            const nextCard = (next.cardId
                 ? cards.find(node => node.dataset.notificationId === next.cardId)
-                : null;
-            const nextFocus = document.activeElement !== document.body ? document.activeElement
-                : next.focus?.isConnected ? next.focus : nextCard?.querySelector('button:not(:disabled), a') || focus;
+                : null)
+                || (next.cardIndex >= 0 && cards.length ? cards[Math.min(next.cardIndex, cards.length - 1)] : null);
+            const fallbackStatus = () => {
+                const status = el('notificationStatus');
+                status.tabIndex = -1;
+                return status;
+            };
+            const nextFocus = document.activeElement && document.activeElement !== document.body
+                ? document.activeElement
+                : next.focus?.isConnected ? next.focus
+                : nextCard?.querySelector(next.focus?.tagName === 'BUTTON' ? 'button:not(:disabled)' : 'a')
+                    || nextCard?.querySelector('a')
+                    || (focus?.isConnected ? focus : fallbackStatus());
             void loadNotifications(nextFocus, next.targetPage, next.targetFilter);
         } else if ([focus, document.body].includes(document.activeElement)) {
             if (focusedCard) {
@@ -436,7 +454,7 @@ async function loadNotifications(focus = document.activeElement, targetPage = nu
                     el('notificationStatus').tabIndex = -1;
                     el('notificationStatus').focus();
                 }
-            } else if (['readAll', 'filterAll', 'unreadOnly', 'previousPage', 'nextPage'].includes(focus?.id)) {
+            } else if ([...TOOLBAR_CONTROL_IDS, 'notificationStatus'].includes(focus?.id)) {
                 if (!focus.disabled) focus.focus();
                 else {
                     el('notificationStatus').tabIndex = -1;
