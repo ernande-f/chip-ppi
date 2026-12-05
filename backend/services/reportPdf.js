@@ -236,13 +236,12 @@ function drawKpiGrid(doc, cursor, cards, cols) {
 
         doc.save();
         doc.roundedRect(x, y, cardW, cardH, 4).fillAndStroke(COLOR.surface, COLOR.border);
-        doc.rect(x, y + 6, 3, cardH - 12).fill(card.accent || COLOR.brown);
         doc.restore();
 
         doc.font('Inter-Medium').fontSize(7).fillColor(COLOR.muted)
-            .text(truncateText(doc, card.label.toUpperCase(), cardW - 14, 'Inter-Medium', 7), x + 9, y + 7, { width: cardW - 14 });
+            .text(truncateText(doc, card.label.toUpperCase(), cardW - 16, 'Inter-Medium', 7), x + 8, y + 7, { width: cardW - 16 });
         doc.font('Inter-Bold').fontSize(13).fillColor(COLOR.brown)
-            .text(truncateText(doc, String(card.value), cardW - 14, 'Inter-Bold', 13), x + 9, y + 20, { width: cardW - 14 });
+            .text(truncateText(doc, String(card.value), cardW - 16, 'Inter-Bold', 13), x + 8, y + 20, { width: cardW - 16 });
     });
 
     cursor.y += totalH + 10;
