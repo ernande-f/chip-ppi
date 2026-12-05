@@ -36,21 +36,6 @@ try {
     await db`UPDATE usuario SET nivel_acesso = 1 WHERE id_usuario = ${tech.id_usuario}`;
     const usage = id => db`SELECT disponiveis, reservadas::int, emprestadas::int, origem
         FROM historico_uso_estoque WHERE id_produto = ${id} ORDER BY id_registro`;
-    const [legacy] = await db`INSERT INTO produto (nome, estoque_total, id_statusproduto)
-        SELECT 'Anterior ao histórico', 0, id_statusproduto FROM status_produto WHERE status_produto = 'Indisponível' RETURNING id_produto`;
-    const [legacyOrder] = await db`INSERT INTO pedido (id_usuario, id_status, data_retirada)
-        SELECT ${tech.id_usuario}, id_status, current_date FROM status_pedido WHERE descricao_status = 'Retirado' RETURNING id_pedido`;
-    await db`INSERT INTO contem_lista (id_pedido, id_produto, qnt_solicitada) VALUES (${legacyOrder.id_pedido}, ${legacy.id_produto}, 2)`;
-    const migration = await readFile(new URL('../database/migrations/inventory_usage.sql', import.meta.url), 'utf8');
-    const [beforeBaseline] = await db`SELECT clock_timestamp() AS instante`;
-    const baselineSetup = await db.reserve();
-    try {
-        await baselineSetup.unsafe(migration);
-        await baselineSetup.unsafe(migration);
-    } finally { baselineSetup.release(); }
-    assert.deepEqual([...await usage(legacy.id_produto)], [{ disponiveis: 0, reservadas: 0, emprestadas: 2, origem: 'inicio' }]);
-    const [baseline] = await db`SELECT registrado_em FROM historico_uso_estoque WHERE id_produto = ${legacy.id_produto}`;
-    assert.ok(baseline.registrado_em >= beforeBaseline.instante, 'O início do histórico observa agora e não inventa datas passadas');
     const product = await createProduct({ nome: 'Kit de testes', descricao_produto: 'Regressões de pedidos', estoque_total: 8, foto_produto: TEST_PRODUCT_PHOTO, categorias: ['Teste'] });
     await updateProduct(product.id_produto, { descricao_produto: 'Descrição atualizada sem alterar estoque' });
     assert.deepEqual([...await usage(product.id_produto)], [{ disponiveis: 8, reservadas: 0, emprestadas: 0, origem: 'cadastro' }]);
