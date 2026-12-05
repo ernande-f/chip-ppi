@@ -92,7 +92,7 @@ Variáveis opcionais disponíveis em `.env.example` (com seus valores padrão):
 
 - `ACCOUNT_RATE_LIMIT_MAX=500`: limite de requisições por conta autenticada a cada 15 minutos (separado da cota por IP `GLOBAL_RATE_LIMIT_MAX=500` e dos inícios de login `AUTH_RATE_LIMIT_MAX=100`).
 - `IMAGE_RATE_LIMIT_MAX=2000`: limite por IP a cada 15 minutos para leitura pública de fotos de produtos (`GET`/`HEAD /api/produtos/:id/foto`).
-- `DATA_RETENTION_ENABLED=false`: controla a rotina automática de retenção de dados e anonimização LGPD (`dataRetention.js`). Mantenha `false` até validar o backup e o marco de inatividade das contas legadas definido na migração `data_retention.sql`.
+- `DATA_RETENTION_ENABLED=false`: controla a rotina automática de retenção de dados e anonimização LGPD (`dataRetention.js`). Mantenha `false` até validar o backup e o marco de inatividade das contas no banco de dados.
 
 ## 4. Configurar Google OAuth
 

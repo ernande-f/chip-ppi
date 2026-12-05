@@ -21,11 +21,8 @@ try {
     db = (await import('../backend/db.js')).default;
     const setup = await db.reserve();
     try {
-        await applySchema(setup, schemaPaths.slice(0, 1));
-        await setup`INSERT INTO notificacao (mensagem,data_notificacao) VALUES ('Notificação legada',current_date - 5)`;
-        await applySchema(setup, schemaPaths.slice(1));
+        await applySchema(setup);
     } finally { setup.release(); }
-    assert.equal((await db`SELECT criada_em::date = current_date - 5 AS preserved FROM notificacao WHERE mensagem = 'Notificação legada'`)[0].preserved, true);
     const { upsertGoogleUserProfile } = await import('../backend/services/userProfile.js');
     const { createSessionToken } = await import('../backend/services/sessionAuth.js');
     const { enqueueNotification, listNotifications, markNotificationRead, enqueueDueReminders, processNotificationEmails } = await import('../backend/services/notificationService.js');

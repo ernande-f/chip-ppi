@@ -11,7 +11,6 @@ const admin = postgres(adminUrl, { max: 1, onnotice() {} });
 const name = `chip_retention_${randomUUID().replaceAll('-', '')}`;
 const url = new URL(adminUrl);
 url.pathname = `/${name}`;
-const retentionPath = 'database/migrations/data_retention.sql';
 let db, created = false, holder;
 try {
     await admin`CREATE DATABASE ${admin(name)}`;
@@ -21,13 +20,12 @@ try {
     db = (await import('../backend/db.js')).default;
     const setup = await db.reserve();
     try {
-        await applySchema(setup, schemaPaths.filter(path => path !== retentionPath));
+        await applySchema(setup);
         await setup`INSERT INTO usuario (nome, email) VALUES ('Conta legada', 'legacy@example.test')`;
-        await applySchema(setup, [retentionPath]);
         const [legacy] = await setup`SELECT ultima_atividade_em = current_date AS conservadora FROM usuario`;
         assert.ok(legacy.conservadora);
         await setup`UPDATE usuario SET ultima_atividade_em = current_date - 20`;
-        await applySchema(setup, [retentionPath]);
+        await applySchema(setup);
         const [reapplied] = await setup`SELECT ultima_atividade_em = current_date - 20 AS preservada FROM usuario`;
         assert.ok(reapplied.preservada);
     } finally { setup.release(); }
