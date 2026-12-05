@@ -45,12 +45,17 @@
         <p class="orders-summary" id="ordersSummary" role="status">Carregando pedidos…</p>
         <p class="orders-summary batch-feedback" id="orderBatchFeedback" role="status" tabindex="-1"></p>
         <div id="ordersBoard">
-            <p class="tab-note" id="tabNote">Deslize para ver as etapas. Arraste um cartão para avançá-lo ou abra o pedido para consultar as ações.</p>
+            <div class="board-toolbar">
+                <p class="tab-note" id="tabNote">Deslize para ver todas as etapas. Arraste um cartão para avançá-lo ou abra o pedido para consultar as ações.</p>
+                <button class="board-toggle board-jump" id="showPickedUpOrders" type="button" aria-controls="pickedUpOrders">Ver pedidos retirados</button>
+            </div>
             <section class="orders-grid kanban-board" id="ordersGrid" aria-label="Quadro de pedidos em andamento" aria-describedby="tabNote" tabindex="0"></section>
         </div>
 
         <details class="orders-history" id="ordersHistory">
-            <summary>Histórico de pedidos <span class="order-count" id="historyOrderCount">0</span></summary>
+            <summary>
+                <span class="history-summary-label">Histórico de pedidos <span class="order-count" id="historyOrderCount">0</span></span>
+            </summary>
             <p class="tab-note">Devolvidos, negados, cancelados e expirados continuam disponíveis para consulta. Os filtros abaixo afetam somente o histórico.</p>
             <div class="history-filters">
                 <label for="historyPeriod">Data da solicitação

@@ -59,9 +59,21 @@
 
                 <div class="checkout-card">
                     <div class="duration-row">
-                        <label for="loanDuration">Duração do pedido:</label>
+                        <div class="duration-label-group">
+                            <label for="loanDuration">Duração do pedido:</label>
+                            <button
+                                type="button"
+                                class="duration-info-btn"
+                                id="durationInfoToggle"
+                                aria-expanded="false"
+                                aria-controls="pickupDeadlineNote"
+                                aria-label="Informações sobre prazo de retirada e duração"
+                            >
+                                <span class="duration-info-badge" aria-hidden="true">i</span>
+                            </button>
+                        </div>
                         <div class="custom-select-wrapper">
-                            <select class="duration-select" id="loanDuration">
+                            <select class="duration-select" id="loanDuration" aria-describedby="pickupDeadlineNote">
                                 <option value="1">1 dia</option>
                                 <option value="2">2 dias</option>
                                 <option value="3">3 dias</option>
@@ -80,7 +92,9 @@
                             </select>
                         </div>
                     </div>
-                    <p class="pickup-deadline-note">Após a aprovação, você tem até 10 dias corridos para retirar os itens. A duração escolhida começa na retirada. Sem retirada no prazo, o pedido expira e os itens voltam ao estoque.</p>
+                    <div class="pickup-deadline-popover" id="pickupDeadlineNote" role="region" aria-label="Regras de retirada e duração" hidden>
+                        <p class="pickup-deadline-note">Após a aprovação, você tem até 10 dias corridos para retirar os itens. A duração escolhida começa na retirada. Sem retirada no prazo, o pedido expira e os itens voltam ao estoque.</p>
+                    </div>
                     <div class="justification-row">
                         <label for="orderJustification">Motivo do pedido (opcional):</label>
                         <textarea class="justification-input" id="orderJustification" maxlength="500" placeholder="Ex: Projeto da disciplina, protótipo em aula..."></textarea>
@@ -102,24 +116,35 @@
         </section>
 
         <details class="history-section" open>
-            <summary><h2 class="section-title-black">Histórico de pedidos</h2></summary>
-            <label class="student-history-period" for="studentHistoryPeriod">Data da solicitação
-                <select id="studentHistoryPeriod">
-                    <option value="all">Todo o período</option>
-                    <option value="1">Hoje</option>
-                    <option value="7">Últimos 7 dias</option>
-                    <option value="30" selected>Últimos 30 dias</option>
-                    <option value="90">Últimos 90 dias</option>
-                </select>
-            </label>
-            <div class="history-tabs" id="historyTabs" role="group" aria-label="Filtrar histórico por status">
-                <button type="button" class="tab active" data-filter="all" aria-pressed="true">Todos</button>
-                <button type="button" class="tab" data-filter="Devolvido" aria-pressed="false">Devolvidos</button>
-                <button type="button" class="tab" data-filter="Negado" aria-pressed="false">Negados</button>
-                <button type="button" class="tab" data-filter="Cancelado" aria-pressed="false">Cancelados</button>
-                <button type="button" class="tab" data-filter="Expirado" aria-pressed="false">Expirados</button>
+            <summary class="history-summary">
+                <span class="history-summary-heading">
+                    <h2 class="history-title">Histórico de pedidos</h2>
+                    <span class="order-count" id="studentHistoryCount">0</span>
+                </span>
+                <span class="history-chevron" aria-hidden="true"></span>
+            </summary>
+            <div class="history-body">
+                <div class="history-toolbar">
+                    <div class="history-tabs" id="historyTabs" role="group" aria-label="Filtrar histórico por status">
+                        <button type="button" class="tab active" data-filter="all" aria-pressed="true">Todos</button>
+                        <button type="button" class="tab" data-filter="Devolvido" aria-pressed="false">Devolvidos</button>
+                        <button type="button" class="tab" data-filter="Negado" aria-pressed="false">Negados</button>
+                        <button type="button" class="tab" data-filter="Cancelado" aria-pressed="false">Cancelados</button>
+                        <button type="button" class="tab" data-filter="Expirado" aria-pressed="false">Expirados</button>
+                    </div>
+                    <label class="student-history-period" for="studentHistoryPeriod">
+                        <span>Data da solicitação</span>
+                        <select id="studentHistoryPeriod">
+                            <option value="all">Todo o período</option>
+                            <option value="1">Hoje</option>
+                            <option value="7">Últimos 7 dias</option>
+                            <option value="30" selected>Últimos 30 dias</option>
+                            <option value="90">Últimos 90 dias</option>
+                        </select>
+                    </label>
+                </div>
+                <div class="history-container history-grid" id="orderHistory" aria-live="polite"></div>
             </div>
-            <div class="history-container history-grid" id="orderHistory" aria-live="polite"></div>
         </details>
 
         <div id="modalTermos" data-terms-version="3" class="modal-overlay" role="dialog" aria-modal="true" aria-labelledby="modalTermosTitle">
@@ -130,7 +155,6 @@
                     </div>
                     <button class="close-modal" id="closeTermsModal" type="button" aria-label="Fechar">&times;</button>
                 </header>
-                <p class="modal-date">CHIP — Controle de Hardware e Itens de Projeto · IFFar Campus Frederico Westphalen · Versão 3</p>
                 <hr class="modal-divider">
 
                 <div class="modal-terms-scrollable" tabindex="0" role="region" aria-label="Condições do empréstimo">

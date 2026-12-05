@@ -72,7 +72,9 @@ try {
 
         await page.goto(`http://127.0.0.1:${server.address().port}/pages/seus-pedidos.html`);
         const cartTexts = page.locator('#cartItems .product-details span, .checkout-card .disclaimer');
+        const historyControls = page.locator('#historyTabs .tab, #studentHistoryCount, #orderHistory .empty-state');
         await cartTexts.filter({ hasText: 'Disponível:' }).waitFor();
+        await page.locator('#orderHistory .empty-state').waitFor();
         for (const theme of ['normal', 'high']) {
             assert.equal(await page.locator('html').getAttribute('data-contrast'), theme);
             const colors = await cartTexts.evaluateAll(nodes => nodes.map(node => {
@@ -89,6 +91,21 @@ try {
                 const ratio = (light + .05) / (dark + .05);
                 assert.ok(ratio >= 4.5, `Carrinho/${width}px/${theme}: contraste ${ratio}:1`);
                 measured.push({ file: 'seus-pedidos', width, state: theme, ratio: Number(ratio.toFixed(2)) });
+            }
+            const historyPairs = await historyControls.evaluateAll(nodes => nodes.map(node => {
+                const { color } = getComputedStyle(node);
+                let target = node;
+                while (target && getComputedStyle(target).backgroundColor === 'rgba(0, 0, 0, 0)') {
+                    target = target.parentElement;
+                }
+                return [color, target ? getComputedStyle(target).backgroundColor : 'rgb(255, 255, 255)'];
+            }));
+            assert.equal(historyPairs.length, 7);
+            for (const pair of historyPairs) {
+                const [dark, light] = pair.map(luminance).sort((a, b) => a - b);
+                const ratio = (light + .05) / (dark + .05);
+                assert.ok(ratio >= 4.5, `Historico/${width}px/${theme}: contraste ${ratio}:1`);
+                measured.push({ file: 'seus-pedidos-historico', width, state: theme, ratio: Number(ratio.toFixed(2)) });
             }
             const contrast = page.getByRole('button', { name: 'Alto contraste' });
             await contrast.focus();

@@ -219,7 +219,11 @@ try {
     await page.goto(`${base}/pedidos`);
     await page.locator('#loanDuration').waitFor();
     assert.equal(await page.locator('#reservationStart, #reservationEnd').count(), 0);
+    assert.equal(await page.locator('#pickupDeadlineNote').isVisible(), false);
+    await page.locator('#durationInfoToggle').click();
     await page.getByText('Após a aprovação, você tem até 10 dias corridos', { exact: false }).waitFor();
+    await page.keyboard.press('Escape');
+    assert.equal(await page.locator('#pickupDeadlineNote').isVisible(), false);
     await page.goto(`${base}/pages/pagina-inicial.html`);
     const added = page.waitForResponse(response => response.url().endsWith('/api/carrinho/itens') && response.request().method() === 'POST');
     await page.getByRole('button', { name: /^Adicionar ao carrinho:/ }).click();

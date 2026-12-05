@@ -93,6 +93,13 @@ try {
                 }));
             }
             if (file === 'perfil') {
+                const profileLink = page.getByRole('link', { name: 'Meu perfil' });
+                assert.equal(await profileLink.getAttribute('aria-current'), 'page');
+                assert.equal(await profileLink.evaluate(node => getComputedStyle(node).boxShadow), 'none');
+                assert.equal(await page.locator('#headerAvatar').evaluate(node => getComputedStyle(node).borderTopWidth), '0px');
+                await page.locator('#contrastToggle').focus();
+                await page.keyboard.press('Tab');
+                assert.ok(await profileLink.evaluate(node => node === document.activeElement && getComputedStyle(node).outlineStyle === 'solid'));
                 await page.locator('#ordersPreview').getByText('Devolvido em: 22/10/2026', { exact: true }).waitFor();
                 assert.match(await page.locator('#ordersPreview').innerText(), /Retirado em: 21\/10\/2026/);
                 assert.match(await page.locator('#ordersPreview').innerText(), /Retirada ainda não realizada/);
@@ -101,7 +108,16 @@ try {
             assert.deepEqual(overflow, [], `${file} transborda em ${width}px`);
         }
         await page.locator('.ongoing-status').filter({ hasText: 'Retirado' }).waitFor();
+        assert.equal(await page.locator('#pickupDeadlineNote').isVisible(), false);
+        await page.locator('#durationInfoToggle').click();
+        assert.equal(await page.locator('#durationInfoToggle').getAttribute('aria-expanded'), 'true');
+        assert.equal(await page.locator('#pickupDeadlineNote').isVisible(), true);
+        assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+        await page.keyboard.press('Escape');
+        assert.equal(await page.locator('#pickupDeadlineNote').isVisible(), false);
+        assert.equal(await page.locator('#durationInfoToggle').evaluate((node) => node === document.activeElement), true);
         await page.getByRole('link', { name: 'termo de responsabilidade', exact: true }).click();
+        assert.equal(await page.locator('#modalTermos').getByText('Versão 3', { exact: false }).count(), 0);
         assert.equal(await page.locator('#closeTermsModal').evaluate((node) => node === document.activeElement), true);
         await page.keyboard.press('Shift+Tab');
         assert.equal(await page.locator('#btnCloseTermsModal').evaluate((node) => node === document.activeElement), true);
@@ -166,7 +182,24 @@ try {
     assert.equal(await page.locator('#ordersGrid .order-card').count(), 0);
     await page.getByRole('searchbox').fill('');
 
+    const pickedUpShortcut = page.getByRole('button', { name: 'Ver pedidos retirados' });
+    const pickedUpHeading = page.locator('#pickedUpOrders > h3');
+    await page.setViewportSize({ width: 320, height: 844 });
+    await page.evaluate(() => { document.documentElement.style.fontSize = '200%'; });
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+    assert.ok(await pickedUpShortcut.evaluate(button => button.getBoundingClientRect().right <= innerWidth));
+    await page.evaluate(() => { document.documentElement.style.fontSize = ''; });
     await page.setViewportSize({ width: 390, height: 844 });
+    await page.evaluate(() => { document.querySelector('#ordersGrid').scrollLeft = 0; });
+    await pickedUpShortcut.press('Enter');
+    assert.ok(await pickedUpHeading.evaluate(heading => {
+        const rect = heading.getBoundingClientRect();
+        const board = heading.closest('#ordersGrid').getBoundingClientRect();
+        return document.activeElement === heading && rect.left >= board.left && rect.right <= board.right;
+    }));
+    await page.locator('#contrastToggle').click();
+    assert.equal(await page.locator('#pickedUpOrders').evaluate(node => getComputedStyle(node).borderColor), 'rgb(255, 206, 121)');
+    await page.locator('#contrastToggle').click();
     await page.getByRole('button', { name: /Pedido #505, Retirado/ }).focus();
     await page.keyboard.press('Enter');
     await page.getByRole('button', { name: 'Registrar devolução', exact: true }).click();
@@ -315,6 +348,7 @@ try {
     assert.equal(await cartRows.first().getAttribute('data-product-id'), '7');
     assert.equal(await cartRows.count(), 6);
     const studentHistory = page.locator('#orderHistory .history-card');
+    assert.equal(await page.locator('#studentHistoryCount').textContent(), '25 de 30');
     assert.equal(await studentHistory.count(), 12);
     assert.equal(await page.locator('#studentHistoryPeriod').inputValue(), '30');
     await historyPager.getByRole('button', { name: 'Exibir mais' }).click();
@@ -325,8 +359,10 @@ try {
     assert.match(await studentHistory.first().innerText(), /#112/);
     await page.locator('#historyTabs [data-filter="Negado"]').click();
     assert.equal(await studentHistory.count(), 0);
+    assert.equal(await page.locator('#studentHistoryCount').textContent(), '0 de 30');
     await page.locator('#studentHistoryPeriod').selectOption('all');
     assert.equal(await studentHistory.count(), 1);
+    assert.equal(await page.locator('#studentHistoryCount').textContent(), '1 de 30');
     await studentHistory.first().click();
     assert.equal(await page.locator('#modalNumPedido').textContent(), 'Pedido #129');
     await page.keyboard.press('Escape');

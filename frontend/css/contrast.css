@@ -40,7 +40,7 @@
 
     :root[data-contrast="high"] :where(
         .navbar, .main-footer, .right-side, .right-panel, .card, .item-card, .order-card,
-        .cart-table, .checkout-card, .orders-history, .notification-card, .management-user,
+        .cart-table, .checkout-card, .history-section, .orders-history, .notification-card, .management-user,
         .management-detail, .management-order, .report-filters, .report-metric, .report-table-wrap,
         .modal-card, .modal-content, .info-modal-card, .renewal-form, .return-item, .modal-table,
         .photo-preview-card
@@ -61,10 +61,12 @@
         border-color: var(--contrast-line);
     }
 
-    :root[data-contrast="high"] :where(.kanban-column, .archive-section, .report-coverage, .skip-link) {
+    :root[data-contrast="high"] :where(.kanban-column, .archive-section, .report-coverage, .skip-link, .history-tabs) {
         background: var(--contrast-raised);
         border-color: var(--contrast-line);
     }
+
+    :root[data-contrast="high"] :where(#pickedUpOrders) { border-color: var(--contrast-accent); }
 
     :root[data-contrast="high"] :where(.modal-overlay, .info-modal-overlay) { background: #090a0dd9; }
     :root[data-contrast="high"] .left-panel { background-color: #413120; background-blend-mode: multiply; }
@@ -119,7 +121,7 @@
         color: var(--contrast-text);
         border: 1px solid var(--contrast-line);
     }
-    :root[data-contrast="high"] .duration-select {
+    :root[data-contrast="high"] :where(.duration-select, .student-history-period select, .history-filters select) {
         background-image: url("data:image/svg+xml;charset=UTF-8,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23f8f7f4' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3e%3cpolyline points='6 9 12 15 18 9'%3e%3c/polyline%3e%3c/svg%3e");
     }
     :root[data-contrast="high"] .input-with-unit input { border: none; }
@@ -139,6 +141,8 @@
         color: var(--contrast-text);
         border: 1px solid var(--contrast-line);
     }
+
+    :root[data-contrast="high"] :where(.board-jump) { color: var(--contrast-accent); border-color: var(--contrast-accent); }
 
     :root[data-contrast="high"] :where(
         .btn-entrar, .btn-submit, .btn-enviar, .btn-save, .btn-register-new, .btn-edit-item,
@@ -172,15 +176,27 @@
     :root[data-contrast="high"] :where(.status-pendente, .status-indisponivel, .status-text-yellow, .status-icon.yellow, .status.yellow, .renewal-badge) { color: var(--contrast-accent); }
     :root[data-contrast="high"] :where(.status-separando, .status-retirado, .status-icon.blue) { color: var(--contrast-info); }
     :root[data-contrast="high"] :where(.status-negado, .status-cancelado, .status-icon.red, .status.red, .catalog-error) { color: var(--contrast-danger); }
-    :root[data-contrast="high"] .status-arquivado { color: var(--contrast-muted); }
+    :root[data-contrast="high"] :where(.status-arquivado, .status-icon.neutral) { color: var(--contrast-muted); }
+    :root[data-contrast="high"] :where(.history-body, .orders-history > .tab-note) { border-top-color: var(--contrast-line); }
     :root[data-contrast="high"] :where(.kanban-column, .orders-history).drop-target { background: #233a31; border-color: var(--contrast-success); }
     :root[data-contrast="high"] .management-user[aria-current="true"] { border-color: var(--contrast-accent); }
     :root[data-contrast="high"] .notification-card.unread { background: #32291e; border-color: var(--contrast-accent); }
     :root[data-contrast="high"] .chip-notification-count { color: var(--contrast-ink); background: var(--contrast-accent); }
-    :root[data-contrast="high"] :where(.modal-justification, .order-justification-box, .refusal-reason) {
+    :root[data-contrast="high"] :where(.modal-justification, .order-justification-box, .refusal-reason, .pickup-deadline-popover) {
         color: var(--contrast-text);
         background: var(--contrast-raised);
         border-color: var(--contrast-line);
+    }
+    :root[data-contrast="high"] .pickup-deadline-popover .pickup-deadline-note { color: var(--contrast-text); }
+    :root[data-contrast="high"] .duration-info-badge {
+        background: var(--contrast-raised);
+        color: var(--contrast-accent);
+        border-color: var(--contrast-accent);
+    }
+    :root[data-contrast="high"] .duration-info-btn[aria-expanded="true"] .duration-info-badge {
+        background: var(--contrast-accent);
+        color: var(--contrast-ink);
+        border-color: var(--contrast-accent);
     }
     :root[data-contrast="high"] .justification-content { color: var(--contrast-text); }
     :root[data-contrast="high"] #loginError {
