@@ -25,7 +25,8 @@ try {
     } finally { setup.release(); }
     const { upsertGoogleUserProfile } = await import('../backend/services/userProfile.js');
     const { createProduct } = await import('../backend/services/productService.js');
-    const { addCartItem, checkoutCart, transitionOrder, listUserOrders, requestOrderRenewal, decideOrderRenewal, repeatOrder } = await import('../backend/services/orderService.js');
+    const { addCartItem, checkoutCart, transitionOrder, listUserOrders, requestOrderRenewal, decideOrderRenewal, repeatOrder, OrderSelfActionError } = await import('../backend/services/orderService.js');
+    const { AccountAccessError } = await import('../backend/services/accountValidation.js');
     const { CURRENT_TERMS_VERSION } = await import('../backend/services/orderRules.js');
     const student = await upsertGoogleUserProfile({ sub: 'loans-student', email: 'loans@aluno.iffar.edu.br', name: 'Estudante Teste' });
     const stranger = await upsertGoogleUserProfile({ sub: 'loans-stranger', email: 'stranger@aluno.iffar.edu.br', name: 'Outra Pessoa' });
@@ -87,7 +88,7 @@ try {
     await db`UPDATE produto SET estoque_total = 10 WHERE id_produto = ${product.id_produto}`;
     await Promise.all([1, 2].map(() => repeatOrder(student.id_usuario, order.id_pedido)));
     assert.equal((await db`SELECT quantidade FROM lista_de_desejos WHERE id_usuario = ${student.id_usuario}`)[0].quantidade, 10, 'Cópias concorrentes somam sem ultrapassar estoque');
-    const [{ n: staffNotifications }] = await db`SELECT count(*)::int AS n FROM notificar WHERE id_usuario = ${tech.id_usuario}`;
+    const [{ n: staffNotifications }] = await db`SELECT count(*)::int AS n FROM notificar JOIN notificacao USING (id_notificacao) WHERE id_usuario = ${tech.id_usuario} AND chave_evento LIKE '%:renovacao:%:requested'`;
     assert.equal(staffNotifications, 3);
     const [{ n: decisionAudits }] = await db`SELECT count(*)::int AS n FROM log_auditoria WHERE acao IN ('pedido:approve_renewal','pedido:deny_renewal')`;
     assert.equal(decisionAudits, 3);
@@ -119,7 +120,44 @@ try {
     const [racingReturned] = await listUserOrders(stranger.id_usuario);
     assert.equal(racingReturned.status, 'Devolvido');
     assert.equal(racingReturned.renovacoes.some(item => item.status === 'Pendente'), false);
-    console.log('OK: renovação com justificativa/data/limites/autoria/auditoria/notificações e concorrência, prazo efetivo na penalidade, repetição segura de pedidos no carrinho.');
+
+    // Usuário promovido a técnico não pode analisar renovação nem dar baixa no próprio pedido;
+    // operador rebaixado ou bloqueado é barrado dentro da transação de decideOrderRenewal.
+    const promoted = await upsertGoogleUserProfile({ sub: 'loans-promoted', email: 'promoted@aluno.iffar.edu.br', name: 'Bolsista Renovação' });
+    await addCartItem(promoted.id_usuario, product.id_produto, 1);
+    const promotedOrder = await checkoutCart(promoted.id_usuario, { durationDays: 7, acceptedTerms: true, termsVersion: CURRENT_TERMS_VERSION });
+    for (const action of ['approve', 'start_separation', 'mark_ready', 'confirm_pickup']) {
+        await transitionOrder(tech.id_usuario, promotedOrder.id_pedido, action);
+    }
+    const [promotedPicked] = await listUserOrders(promoted.id_usuario);
+    const promotedRenewal = await requestOrderRenewal(promoted.id_usuario, promotedOrder.id_pedido, {
+        requestedDate: shifted(promotedPicked.data_prevista_devolucao, 3),
+        justification: 'Teste de conflito de interesse após promoção'
+    });
+    const renewalId = promotedRenewal.renovacoes[0].id_renovacao;
+    await db`UPDATE usuario SET nivel_acesso = 1 WHERE id_usuario = ${promoted.id_usuario}`;
+    await assert.rejects(
+        decideOrderRenewal(promoted.id_usuario, promotedOrder.id_pedido, renewalId, { approved: true }),
+        error => error instanceof OrderSelfActionError && error instanceof AccountAccessError && /próprio pedido/.test(error.message)
+    );
+    await assert.rejects(
+        transitionOrder(promoted.id_usuario, promotedOrder.id_pedido, 'register_return'),
+        error => error instanceof OrderSelfActionError && error instanceof AccountAccessError && /próprio pedido/.test(error.message)
+    );
+    const revokedTech = await upsertGoogleUserProfile({ sub: 'loans-revoked-tech', email: 'revoked@iffarroupilha.edu.br', name: 'Técnico Revogado' });
+    await assert.rejects(
+        decideOrderRenewal(revokedTech.id_usuario, promotedOrder.id_pedido, renewalId, { approved: true }),
+        error => error instanceof AccountAccessError && !(error instanceof OrderSelfActionError)
+    );
+    await db`UPDATE usuario SET nivel_acesso = 1, status_conta = false WHERE id_usuario = ${revokedTech.id_usuario}`;
+    await assert.rejects(
+        decideOrderRenewal(revokedTech.id_usuario, promotedOrder.id_pedido, renewalId, { approved: true }),
+        error => error instanceof AccountAccessError && /bloqueada/.test(error.message)
+    );
+    const approvedByOther = await decideOrderRenewal(tech.id_usuario, promotedOrder.id_pedido, renewalId, { approved: true });
+    assert.equal(approvedByOther.renovacoes[0].status, 'Aprovada');
+
+    console.log('OK: renovação com justificativa/data/limites/autoria/auditoria/notificações, bloqueio de auto-gestão, revalidação de operador e concorrência, prazo efetivo na penalidade, repetição segura de pedidos no carrinho.');
 } finally {
     if (db) await db.end({ timeout: 2 });
     if (created) await admin`DROP DATABASE ${admin(name)}`;
