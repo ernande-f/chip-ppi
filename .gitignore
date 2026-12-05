@@ -19,6 +19,7 @@ CHIP - Documento oficial*.pdf
 CHIP_Cronograma.xlsx
 
 # Tooling de IA
+AGENTS.md
 .agents
 .claude
 .codex
