@@ -174,9 +174,10 @@ function getStudentStatusBadge(status) {
         case 'Retirado':
             return { className: 'status-icon blue', symbol: '⏱' };
         case 'Negado':
+            return { className: 'status-icon red', symbol: '✕' };
         case 'Cancelado':
         case 'Expirado':
-            return { className: 'status-icon red', symbol: '✕' };
+            return { className: 'status-icon neutral', symbol: '—' };
         default:
             return { className: 'status-icon yellow', symbol: '!' };
     }
@@ -186,6 +187,9 @@ function createOrderCard(order, compact = false) {
     const card = createElement('button', compact ? 'card ongoing-card' : 'card history-card');
     card.type = 'button';
     card.dataset.orderId = order.id_pedido;
+    const badgeInfo = getStudentStatusBadge(order.status);
+    const badgeEl = createElement('div', badgeInfo.className, badgeInfo.symbol);
+    badgeEl.setAttribute('aria-hidden', 'true');
 
     if (compact) {
         const info = createElement('div', 'ongoing-info');
@@ -198,21 +202,22 @@ function createOrderCard(order, compact = false) {
                     ? `Retirar até: ${formatDate(order.data_limite_retirada)}`
                     : `Solicitado em: ${formatDate(order.data_pedido)}`)
         );
-        const badgeInfo = getStudentStatusBadge(order.status);
         if (order.renovacoes?.some(renewal => renewal.status === 'Pendente')) {
             info.appendChild(createElement('span', 'renewal-badge', 'Renovação em análise'));
         }
-        card.append(info, createElement('div', badgeInfo.className, badgeInfo.symbol));
+        card.append(info, badgeEl);
     } else {
         const header = createElement('div', 'history-card-header');
         header.append(
             createElement('strong', null, `Pedido #${order.id_pedido}`),
-            createElement('span', 'history-date', formatDate(order.data_pedido))
+            badgeEl
         );
-        card.append(
-            header,
-            createElement('p', 'history-description', `${order.status} · ${order.itens.length} item(ns)`)
+        const meta = createElement('div', 'history-card-meta');
+        meta.append(
+            createElement('p', 'history-description', `${order.status} · ${order.itens.length} item(ns)`),
+            createElement('span', 'history-date', `Solicitado em ${formatDate(order.data_pedido)}`)
         );
+        card.append(header, meta);
     }
 
     card.addEventListener('click', () => openOrderModal(order));
@@ -228,6 +233,11 @@ function renderOrders(resetHistory = false) {
     const filteredHistory = filter === 'all'
         ? history
         : history.filter((order) => order.status === filter);
+    const visibleHistory = filterHistoryPeriod(filteredHistory, period);
+    const historyCount = document.getElementById('studentHistoryCount');
+    if (historyCount) {
+        historyCount.textContent = `${visibleHistory.length.toLocaleString('pt-BR')} de ${history.length.toLocaleString('pt-BR')}`;
+    }
 
     activeContainer.replaceChildren();
 
@@ -237,7 +247,7 @@ function renderOrders(resetHistory = false) {
         activeOrders.forEach((order) => activeContainer.appendChild(createOrderCard(order, true)));
     }
 
-    historyPager.setItems(filterHistoryPeriod(filteredHistory, period), resetHistory ? 0 : -1);
+    historyPager.setItems(visibleHistory, resetHistory ? 0 : -1);
 }
 
 async function loadOrders() {
@@ -424,12 +434,31 @@ document.addEventListener('DOMContentLoaded', async () => {
     cart.before(cartPager.controls);
     history.before(historyPager.controls);
     const checkoutButton = document.getElementById('checkoutButton');
+    const durationInfoToggle = document.getElementById('durationInfoToggle');
+    const pickupDeadlineNote = document.getElementById('pickupDeadlineNote');
     const modal = document.getElementById('modalPedido');
     const termsModal = document.getElementById('modalTermos');
     const openTermsLink = document.getElementById('openTermsModal');
     const closeTermsModalBtn = document.getElementById('closeTermsModal');
     const btnCloseTermsModal = document.getElementById('btnCloseTermsModal');
     const btnAcceptTermsModal = document.getElementById('btnAcceptTermsModal');
+
+    const setDurationInfoOpen = (open) => {
+        if (!durationInfoToggle || !pickupDeadlineNote) return;
+        pickupDeadlineNote.hidden = !open;
+        durationInfoToggle.setAttribute('aria-expanded', String(open));
+    };
+
+    if (durationInfoToggle && pickupDeadlineNote) {
+        durationInfoToggle.addEventListener('click', () => {
+            setDurationInfoOpen(pickupDeadlineNote.hidden);
+        });
+        document.addEventListener('click', (event) => {
+            if (!pickupDeadlineNote.hidden && !durationInfoToggle.contains(event.target) && !pickupDeadlineNote.contains(event.target)) {
+                setDurationInfoOpen(false);
+            }
+        });
+    }
 
     if (openTermsLink) {
         openTermsLink.addEventListener('click', (e) => {
@@ -462,6 +491,12 @@ document.addEventListener('DOMContentLoaded', async () => {
 
     document.addEventListener('keydown', (event) => {
         if (event.key === 'Escape') {
+            const activeModal = [termsModal, modal].find((dialog) => dialog?.style.display === 'flex');
+            if (!activeModal && pickupDeadlineNote && !pickupDeadlineNote.hidden) {
+                setDurationInfoOpen(false);
+                durationInfoToggle?.focus();
+                return;
+            }
             closeTermsModal();
             closeOrderModal();
         }
@@ -495,6 +530,7 @@ document.addEventListener('DOMContentLoaded', async () => {
                 justification,
                 Number(termsModal?.dataset.termsVersion)
             );
+            window.dispatchEvent(new Event('chip-notifications-updated'));
             document.getElementById('acceptTerms').checked = false;
             const justificationInput = document.getElementById('orderJustification');
             if (justificationInput) justificationInput.value = '';

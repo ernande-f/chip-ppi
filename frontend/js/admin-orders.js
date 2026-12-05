@@ -201,6 +201,14 @@ function setupOrderLists() {
         column.setAttribute('aria-label', status);
         const count = createElement('span', 'order-count', 0);
         const heading = createElement('h3', 'kanban-heading', status);
+        if (status === 'Retirado') {
+            column.id = 'pickedUpOrders';
+            heading.tabIndex = -1;
+            document.getElementById('showPickedUpOrders').addEventListener('click', () => {
+                heading.focus({ preventScroll: true });
+                heading.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+            });
+        }
         heading.append(count);
         const cards = document.createElement('div');
         const list = createKanbanList(status, cards);
