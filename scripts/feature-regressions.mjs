@@ -29,7 +29,7 @@ try {
     const { upsertGoogleUserProfile } = await import('../backend/services/userProfile.js');
     const { createSessionToken } = await import('../backend/services/sessionAuth.js');
     const { createProduct } = await import('../backend/services/productService.js');
-    const { addCartItem, checkoutCart, transitionOrder } = await import('../backend/services/orderService.js');
+    const { addCartItem, transitionOrder } = await import('../backend/services/orderService.js');
     const { CURRENT_TERMS_VERSION } = await import('../backend/services/orderRules.js');
     const student = await upsertGoogleUserProfile({ sub: 'feature-student', email: 'feature@aluno.iffar.edu.br', name: 'Estudante de Testes' });
     const tech = await upsertGoogleUserProfile({ sub: 'feature-tech', email: 'feature.tech@iffarroupilha.edu.br', name: 'Técnico de Testes' });
@@ -38,10 +38,6 @@ try {
     await db`UPDATE usuario SET nivel_acesso = 2 WHERE id_usuario = ${manager.id_usuario}`;
     const product = await createProduct({ nome: 'Kit integrado', descricao_produto: 'Teste de todas as novas funcionalidades', estoque_total: 10, foto_produto: TEST_PRODUCT_PHOTO, categorias: ['Teste'] });
     await addCartItem(student.id_usuario, product.id_produto, 3);
-    const order = await checkoutCart(student.id_usuario, { durationDays: 7, acceptedTerms: true, termsVersion: CURRENT_TERMS_VERSION });
-    let picked;
-    for (const action of ['approve', 'start_separation', 'mark_ready', 'confirm_pickup']) picked = await transitionOrder(tech.id_usuario, order.id_pedido, action);
-
     const probe = createServer().listen(0, '127.0.0.1'); await once(probe, 'listening');
     const port = probe.address().port; await new Promise(resolve => probe.close(resolve));
     const base = `http://localhost:${port}`;
@@ -56,6 +52,24 @@ try {
     const request = (path, user, method = 'GET', body) => fetch(base + path, { method, headers: { Origin: base,
         ...(user ? { Authorization: `Bearer ${tokenFor(user)}` } : {}), ...(body === undefined ? {} : { 'Content-Type': 'application/json' }) },
         ...(body === undefined ? {} : { body: JSON.stringify(body) }), redirect: 'manual' });
+    const checkout = () => request('/api/pedidos', student, 'POST', { durationDays: 7, acceptedTerms: true, termsVersion: CURRENT_TERMS_VERSION });
+    const submitted = await checkout();
+    assert.equal(submitted.status, 201);
+    const { pedido: order } = await submitted.json();
+    assert.equal((await checkout()).ok, false);
+    for (const [user, path, message] of [
+        [student, '/pedidos', `Seu pedido #${order.id_pedido} foi recebido e aguarda aprovação.`],
+        [tech, '/pedidos.html', `O pedido #${order.id_pedido} aguarda aprovação.`],
+        [manager, '/pedidos.html', `O pedido #${order.id_pedido} aguarda aprovação.`]
+    ]) {
+        const { nao_lidas, notificacoes } = await request('/api/notificacoes', user).then(response => response.json());
+        assert.equal(nao_lidas, 1);
+        assert.equal(notificacoes[0].mensagem, message);
+        assert.equal(notificacoes[0].href, `${path}?id_pedido=${order.id_pedido}`);
+    }
+    let picked;
+    for (const action of ['approve', 'start_separation', 'mark_ready', 'confirm_pickup']) picked = await transitionOrder(tech.id_usuario, order.id_pedido, action);
+
     for (const path of ['/api/gestao/usuarios', '/api/gestao/relatorios', '/api/gestao/relatorios/exportar.csv',
         '/api/gestao/relatorios/exportar.xlsx', '/api/gestao/relatorios/exportar.pdf']) {
         assert.equal((await request(path)).status, 401);
@@ -132,6 +146,12 @@ try {
     await page.locator('#notificationStatus').getByText('Todas as notificações foram lidas.', { exact: true }).waitFor();
     await page.screenshot({ path: join(artifacts, 'notifications.png'), fullPage: true });
     assert.equal((await request('/api/notificacoes', student).then(response => response.json())).nao_lidas, 0);
+    await page.goto(`${base}/pedidos`);
+    await page.getByRole('link', { name: 'Notificações: 0 não lida(s)' }).waitFor();
+    await page.locator('#acceptTerms').check();
+    page.once('dialog', dialog => dialog.accept());
+    await page.getByRole('button', { name: 'Concluir pedido' }).click();
+    await page.getByRole('link', { name: 'Notificações: 1 não lida(s)' }).waitFor();
     assert.deepEqual(errors, []);
     assert.equal((await request(`/api/gestao/usuarios/${student.id_usuario}`, tech, 'PATCH', { active: false, reason: 'Teste' })).status, 403);
     assert.equal((await request(`/api/gestao/usuarios/${student.id_usuario}`, manager, 'PATCH', { active: false, reason: 'Bloqueio de teste' })).status, 200);

@@ -27,7 +27,7 @@ try {
     } finally { setup.release(); }
     const { upsertGoogleUserProfile } = await import('../backend/services/userProfile.js');
     const { createProduct, updateProduct } = await import('../backend/services/productService.js');
-    const { addCartItem, updateCartItem, checkoutCart, transitionOrder, transitionOrdersInBatch, cancelUserOrder, expireUncollectedOrders } = await import('../backend/services/orderService.js');
+    const { addCartItem, updateCartItem, checkoutCart, transitionOrder, transitionOrdersInBatch, cancelUserOrder, expireUncollectedOrders, OrderSelfActionError } = await import('../backend/services/orderService.js');
     const { AccountAccessError } = await import('../backend/services/accountValidation.js');
     const { recordInventoryUsage } = await import('../backend/services/inventoryUsage.js');
     const { CURRENT_TERMS_VERSION, OrderValidationError } = await import('../backend/services/orderRules.js');
@@ -225,8 +225,9 @@ try {
     }
 
     const shared = await createProduct({ nome: 'Kit compartilhado', descricao_produto: 'Concorrência de registro do uso de estoque', estoque_total: 3, foto_produto: TEST_PRODUCT_PHOTO, categorias: ['Teste'] });
-    await Promise.all([student, tech].map(user => addCartItem(user.id_usuario, shared.id_produto, 1)));
-    const concurrent = await Promise.all([student, tech].map(user => checkoutCart(user.id_usuario, options)));
+    const secondStudent = await upsertGoogleUserProfile({ sub: 'regression-student-2', email: 'regression2@aluno.iffar.edu.br', name: 'Estudante Concorrência' });
+    await Promise.all([student, secondStudent].map(user => addCartItem(user.id_usuario, shared.id_produto, 1)));
+    const concurrent = await Promise.all([student, secondStudent].map(user => checkoutCart(user.id_usuario, options)));
     for (const action of ['approve', 'start_separation', 'mark_ready', 'confirm_pickup', 'register_return']) {
         await Promise.all(concurrent.map(row => transitionOrder(tech.id_usuario, row.id_pedido, action)));
     }
@@ -443,7 +444,28 @@ try {
         assert.equal(await orderStatus(corrupted.id_pedido), expectedStatus);
     }
 
-    console.log('OK: termo versionado, devoluções parciais/danos/auditoria/arquivamento, proteção contra reenvio, concorrência real, revalidação de operador em lote, validação de lote/prazo de retirada e histórico de estoque transacional/idempotente sem datas inventadas.');
+    // Estudante promovido a técnico não pode aprovar ou movimentar o próprio pedido (individual nem em lote).
+    const promoted = await upsertGoogleUserProfile({ sub: 'regression-promoted', email: 'promoted@aluno.iffar.edu.br', name: 'Bolsista Promovido' });
+    await addCartItem(promoted.id_usuario, product.id_produto, 1);
+    const selfOrder = await checkoutCart(promoted.id_usuario, { durationDays: 5, acceptedTerms: true, termsVersion: CURRENT_TERMS_VERSION });
+    await db`UPDATE usuario SET nivel_acesso = 1 WHERE id_usuario = ${promoted.id_usuario}`;
+    await assert.rejects(
+        transitionOrder(promoted.id_usuario, selfOrder.id_pedido, 'approve'),
+        error => error instanceof OrderSelfActionError && error instanceof AccountAccessError && /próprio pedido/.test(error.message)
+    );
+    assert.equal(await orderStatus(selfOrder.id_pedido), 'Pendente');
+    await transitionOrder(tech.id_usuario, selfOrder.id_pedido, 'approve');
+    const peerOrder = await createOrderAt(['approve']);
+    const mixedBatch = await transitionOrdersInBatch(promoted.id_usuario, [selfOrder.id_pedido, peerOrder.id_pedido], 'start_separation');
+    assert.equal(mixedBatch.atualizados, 1);
+    assert.equal(mixedBatch.ignorados, 1);
+    assert.match(mixedBatch.motivo, /próprio pedido/);
+    assert.equal(await orderStatus(selfOrder.id_pedido), 'Aprovado');
+    assert.equal(await orderStatus(peerOrder.id_pedido), 'Em separação');
+    await transitionOrder(tech.id_usuario, selfOrder.id_pedido, 'start_separation');
+    assert.equal(await orderStatus(selfOrder.id_pedido), 'Em separação');
+
+    console.log('OK: termo versionado, devoluções parciais/danos/auditoria/arquivamento, proteção contra reenvio, concorrência real, revalidação de operador em lote, bloqueio de auto-gestão, validação de lote/prazo de retirada e histórico de estoque transacional/idempotente sem datas inventadas.');
 } finally {
     if (holder) { await holder`ROLLBACK`; holder.release(); }
     await Promise.allSettled(pending);

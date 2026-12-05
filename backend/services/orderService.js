@@ -24,6 +24,7 @@ import { AccountAccessError, assertAccountIsActive } from './accountValidation.j
 import { recordInventoryUsage } from './inventoryUsage.js';
 
 export class OrderNotFoundError extends Error {}
+export class OrderSelfActionError extends AccountAccessError {}
 export { OrderConflictError } from './orderRules.js';
 
 function normalizeId(value, label) {
@@ -457,6 +458,15 @@ export async function checkoutCart(userId, { durationDays, acceptedTerms, termsV
 
         await db`DELETE FROM lista_de_desejos WHERE id_usuario = ${normalizedUserId}`;
         await recordInventoryUsage(db, cartItems.map(item => item.id_produto), 'pedido:checkout');
+        const orderQuery = `?id_pedido=${order.id_pedido}`;
+        const eventKey = `pedido:${order.id_pedido}:enviado`;
+        await enqueueNotification(db, {
+            userId: normalizedUserId, eventKey, message: `Seu pedido #${order.id_pedido} foi recebido e aguarda aprovação.`,
+            href: `/pedidos${orderQuery}`
+        });
+        await enqueueStaffNotification(db, {
+            eventKey, message: `O pedido #${order.id_pedido} aguarda aprovação.`, href: `/pedidos.html${orderQuery}`
+        });
         return getOrderById(db, order.id_pedido);
     });
 }
@@ -550,7 +560,11 @@ export async function decideOrderRenewal(actorUserId, orderId, renewalId, { appr
     const normalizedReason = approved ? null : validateTransitionReason(ORDER_ACTION.DENY, reason);
     return sql.begin(async db => {
         await lockOrderUsers(db, id, actor);
+        await assertManagementActor(db, actor);
         const order = await lockRenewableOrder(db, id);
+        if (Number(order.id_usuario) === actor) {
+            throw new OrderSelfActionError('Você não pode analisar a renovação do seu próprio pedido.');
+        }
         const pending = order.renovacoes.find(item => String(item.id_renovacao) === String(renewal));
         if (!pending) throw new OrderNotFoundError('Renovação não encontrada neste pedido.');
         if (pending.status !== 'Pendente') throw new OrderConflictError('Esta renovação já foi analisada. Recarregue o pedido.');
@@ -722,7 +736,7 @@ export async function transitionOrdersInBatch(actorUserId, orderIds, action, { i
             await applyOrderTransition(actor, id, action, { ip, includeDetails: false });
             outcome.atualizados++;
         } catch (error) {
-            if (!(error instanceof OrderValidationError || error instanceof OrderConflictError || error instanceof OrderNotFoundError)) throw error;
+            if (!(error instanceof OrderValidationError || error instanceof OrderConflictError || error instanceof OrderNotFoundError || error instanceof OrderSelfActionError)) throw error;
             outcome.ignorados++;
             outcome.motivo ||= error.message;
         }
@@ -778,6 +792,9 @@ async function applyOrderTransition(normalizedActorUserId, normalizedOrderId, ac
 
         if (!order) {
             throw new OrderNotFoundError('Pedido não encontrado.');
+        }
+        if (Number(order.id_usuario) === normalizedActorUserId) {
+            throw new OrderSelfActionError('Você não pode aprovar, movimentar ou dar baixa no seu próprio pedido.');
         }
 
         let nextStatus = getNextOrderStatus(order.status, action);
