@@ -777,7 +777,6 @@
 .report-coverage {
     padding: 12px 16px;
     border: 1px solid var(--report-border);
-    border-left: 4px solid var(--primary-orange);
     border-radius: 8px;
     background: var(--report-surface-warm);
 }
