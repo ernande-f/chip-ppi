@@ -118,11 +118,125 @@ html:has(.navbar) {
     .chip-notification-link svg { fill: ButtonText; }
 }
 @media print {
-    .chip-tools { display: none !important; }
+    .chip-tools,
+    .chip-live-toast-region { display: none !important; }
     .navbar ~ :is(main, .container),
     .navbar ~ #page-content > .edit-container {
         max-width: none;
         padding-inline: 0;
         margin-inline: 0;
     }
+}
+
+/* --- Live notification toast --- */
+.chip-live-toast-region {
+    position: fixed;
+    right: 16px;
+    bottom: 16px;
+    z-index: 1200;
+    max-width: min(380px, calc(100vw - 32px));
+    pointer-events: none;
+}
+
+.chip-live-toast {
+    pointer-events: auto;
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 12px 14px;
+    border-radius: 12px;
+    border: 1px solid #d4c8b4;
+    background: #fffdf9;
+    color: #2c2116;
+    box-shadow: 0 10px 26px rgba(44, 33, 22, 0.16);
+}
+
+.chip-live-toast-body {
+    min-width: 0;
+    flex: 1;
+}
+
+.chip-live-toast-title {
+    display: block;
+    font-size: 0.85rem;
+    font-weight: 700;
+    color: #54320f;
+    margin-bottom: 2px;
+}
+
+.chip-live-toast-text {
+    margin: 0;
+    font-size: 0.9rem;
+    line-height: 1.35;
+    overflow-wrap: anywhere;
+}
+
+.chip-live-toast-actions {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-shrink: 0;
+}
+
+.chip-live-toast-link {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 44px;
+    padding: 0 12px;
+    border-radius: 8px;
+    border: 1px solid #54320f;
+    background: #54320f;
+    color: #fff;
+    font-size: 0.85rem;
+    font-weight: 600;
+    text-decoration: none;
+}
+
+.chip-live-toast-close {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 44px;
+    min-height: 44px;
+    border-radius: 8px;
+    border: 1px solid #d4c8b4;
+    background: #faf7f0;
+    color: #54320f;
+    font-size: 1.25rem;
+    line-height: 1;
+    cursor: pointer;
+}
+
+@media (max-width: 520px) {
+    .chip-live-toast-region {
+        left: 12px;
+        right: 12px;
+        bottom: 12px;
+        max-width: none;
+    }
+}
+
+:root[data-contrast="high"] .chip-live-toast {
+    background: var(--contrast-surface, #111);
+    color: var(--contrast-text, #fff);
+    border-color: var(--contrast-line, #ffea00);
+    box-shadow: none;
+}
+
+:root[data-contrast="high"] .chip-live-toast-title {
+    color: var(--contrast-accent, #ffea00);
+}
+
+:root[data-contrast="high"] .chip-live-toast-link {
+    background: var(--contrast-accent, #ffea00);
+    color: var(--contrast-ink, #000);
+    border-color: var(--contrast-accent, #ffea00);
+}
+
+:root[data-contrast="high"] .chip-live-toast-close {
+    background: var(--contrast-raised, #222);
+    color: var(--contrast-text, #fff);
+    border-color: var(--contrast-line, #ffea00);
 }

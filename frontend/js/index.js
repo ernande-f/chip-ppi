@@ -1,3 +1,4 @@
+import { isUserEditingOrModalOpen } from './live-sync.js';
 import {
     addItemCarrinho,
     getCategorias,
@@ -366,6 +367,12 @@ document.addEventListener('DOMContentLoaded', async () => {
         });
 
         await Promise.all([loadCatalog(true), signedIn ? loadRecentOrders(profile) : Promise.resolve()]);
+        window.addEventListener('chip-live-catalog', () => {
+            if (!isUserEditingOrModalOpen()) void loadCatalog(true);
+        });
+        window.addEventListener('chip-live-orders', () => {
+            if (signedIn && !isUserEditingOrModalOpen()) void loadRecentOrders(profile);
+        });
     } catch (error) {
         console.error('Erro ao preparar catálogo:', error);
         grid.textContent = 'Não foi possível carregar o catálogo. Tente novamente.';
