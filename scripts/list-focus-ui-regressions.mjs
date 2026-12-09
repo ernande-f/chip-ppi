@@ -7,13 +7,11 @@ let cart = [];
 let notifications = [];
 let roleLevel = 0;
 let failUnread = false;
-let emailDelivery = { habilitado: true, fila: [{ estado: 'enviado', total: 12 }, { estado: 'pendente', total: 1 }] };
 const products = () => [1, 2, 3].map(id => ({ id_produto: id, nome: `Componente ${id}`, quantidade: 1, estoque_total: 3 }));
 const notices = () => [1, 2, 3].map(id => ({ id_notificacao: id, mensagem: `O pedido #${id} foi aprovado.`, href: `/pedidos?id_pedido=${id}`, criada_em: new Date().toISOString(), lida_em: null }));
 const app = express();
 app.use(express.json());
 app.get('/api/session', (_req, res) => res.json({ user: { email: 'teste@example.invalid' }, profile: { nome: 'Teste de Foco', nivel_acesso: roleLevel } }));
-app.get('/api/notificacoes/envios', (_req, res) => res.json(emailDelivery));
 app.get('/api/pedidos', (_req, res) => res.json({ pedidos: [] }));
 app.get('/api/carrinho', (_req, res) => setTimeout(() => res.json({ itens: cart }), 40));
 app.patch('/api/carrinho/itens/:id', (req, res) => {
@@ -179,10 +177,6 @@ try {
     assert.equal(await page.locator('#filterAll').getAttribute('aria-pressed'), 'true');
     assert.equal(await page.locator('#notificationsList article').count(), 7);
     failUnread = false;
-    await page.locator('#emailStatus > summary').click();
-    await page.locator('#emailDelivery > p').first().waitFor();
-    assert.equal(await page.locator('#emailStatusPill').innerText(), 'Ativo');
-    assert.equal(await page.locator('#emailDelivery .email-kpi').count(), 2);
 
     await page.evaluate(() => {
         document.documentElement.dataset.contrast = 'high';

@@ -47,8 +47,7 @@ try {
         APP_SESSION_SECRET: 'product-test-secret-at-least-32-characters',
         GOOGLE_CLIENT_ID: 'test-client',
         GOOGLE_CLIENT_SECRET: 'test-secret',
-        GOOGLE_ALLOWED_DOMAINS: 'aluno.iffar.edu.br,iffarroupilha.edu.br',
-        NOTIFICATION_EMAIL_ENABLED: 'false'
+        GOOGLE_ALLOWED_DOMAINS: 'aluno.iffar.edu.br,iffarroupilha.edu.br'
     });
 
     db = (await import('../backend/db.js')).default;

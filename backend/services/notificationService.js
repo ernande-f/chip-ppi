@@ -1,16 +1,6 @@
 import sql from '../db.js';
-import { getServerConfig } from '../config.js';
 
 export class NotificationValidationError extends Error {}
-
-export function getEmailConfig(env = process.env) {
-    if (!['true', 'false', undefined, ''].includes(env.NOTIFICATION_EMAIL_ENABLED)) throw new Error('NOTIFICATION_EMAIL_ENABLED deve ser true ou false.');
-    const enabled = env.NOTIFICATION_EMAIL_ENABLED === 'true';
-    if (enabled && (!env.RESEND_API_KEY || !/^[^\s<>@]+@[^\s<>@]+\.[^\s<>@]+$/.test(env.EMAIL_FROM || ''))) {
-        throw new Error('Configure RESEND_API_KEY e EMAIL_FROM antes de habilitar os e-mails.');
-    }
-    return { enabled, apiKey: env.RESEND_API_KEY, from: env.EMAIL_FROM };
-}
 
 function positiveId(value) {
     const id = Number(value);
@@ -35,10 +25,6 @@ export async function enqueueNotification(db, { userId, eventKey, message, href 
         VALUES (${message.trim()},${href},${`${id}:${eventKey}`}) ON CONFLICT (chave_evento) DO NOTHING RETURNING id_notificacao`;
     if (!notification) return null;
     await db`INSERT INTO notificar (id_usuario,id_notificacao) VALUES (${id},${notification.id_notificacao})`;
-    const [user] = await db`SELECT email,auth_provider FROM usuario WHERE id_usuario = ${id}`;
-    const enabled = getEmailConfig().enabled && user?.auth_provider === 'google' && !/\.(invalid|test|example)$/i.test(user.email || '');
-    await db`INSERT INTO notificacao_email (id_usuario,id_notificacao,estado)
-        VALUES (${id},${notification.id_notificacao},${enabled ? 'pendente' : 'desativado'})`;
     return notification.id_notificacao;
 }
 
@@ -94,54 +80,4 @@ export async function enqueueDueReminders() {
             });
         });
     }
-}
-
-export async function sendNotificationEmail(job, { fetchImpl = fetch, config = getEmailConfig(), appUrl = getServerConfig().appUrl } = {}) {
-    if (!config.enabled) return false;
-    const response = await fetchImpl('https://api.resend.com/emails', {
-        method: 'POST', signal: AbortSignal.timeout(20_000),
-        headers: { Authorization: `Bearer ${config.apiKey}`, 'Content-Type': 'application/json', 'Idempotency-Key': `chip:${job.id_usuario}:${job.id_notificacao}` },
-        body: JSON.stringify({ from: config.from, to: [job.email], subject: 'CHIP — atualização do laboratório', text: `${job.mensagem}\n\nAcesse: ${appUrl}${job.href}` })
-    });
-    if (!response.ok) throw new Error(`HTTP ${response.status}`);
-    return true;
-}
-
-export async function processNotificationEmails({ fetchImpl = fetch } = {}) {
-    const config = getEmailConfig();
-    if (!config.enabled) return;
-    // A janela de tentativas fica abaixo das 24h de idempotência do provedor.
-    await sql`UPDATE notificacao_email SET estado = 'falha',ultimo_erro = 'Janela de envio encerrada'
-        WHERE estado IN ('pendente','enviando') AND (id_notificacao IN (SELECT id_notificacao FROM notificacao WHERE criada_em < now() - interval '20 hours')
-            OR (tentativas >= 5 AND reservado_em < now() - interval '5 minutes'))`;
-    for (let count = 0; count < 10; count++) {
-        const job = await sql.begin(async db => {
-            const [row] = await db`SELECT q.*,u.email,n.mensagem,n.href FROM notificacao_email q
-                JOIN usuario u USING (id_usuario) JOIN notificacao n USING (id_notificacao)
-                WHERE q.tentativas < 5 AND ((q.estado = 'pendente' AND q.disponivel_em <= now())
-                    OR (q.estado = 'enviando' AND q.reservado_em < now() - interval '5 minutes'))
-                ORDER BY q.disponivel_em,q.id_notificacao FOR UPDATE OF q SKIP LOCKED LIMIT 1`;
-            if (!row) return null;
-            await db`UPDATE notificacao_email SET estado = 'enviando',reservado_em = now(),tentativas = tentativas + 1
-                WHERE id_notificacao = ${row.id_notificacao} AND id_usuario = ${row.id_usuario}`;
-            return row;
-        });
-        if (!job) return;
-        try {
-            await sendNotificationEmail(job, { fetchImpl, config });
-            await sql`UPDATE notificacao_email SET estado = 'enviado',enviado_em = now(),ultimo_erro = NULL
-                WHERE id_notificacao = ${job.id_notificacao} AND id_usuario = ${job.id_usuario}`;
-        } catch (error) {
-            const failure = /^HTTP \d{3}$/.test(error.message) ? error.message : (error.name === 'TimeoutError' ? 'Timeout de envio' : 'Falha de conexão');
-            const attempts = job.tentativas + 1;
-            await sql`UPDATE notificacao_email SET estado = ${attempts >= 5 ? 'falha' : 'pendente'},ultimo_erro = ${failure},
-                disponivel_em = now() + ${2 ** attempts} * interval '1 minute'
-                WHERE id_notificacao = ${job.id_notificacao} AND id_usuario = ${job.id_usuario}`;
-        }
-    }
-}
-
-export async function getNotificationDeliveryStatus() {
-    const counts = await sql`SELECT estado,count(*)::int AS total FROM notificacao_email GROUP BY estado ORDER BY estado`;
-    return { habilitado: getEmailConfig().enabled, fila: counts };
 }

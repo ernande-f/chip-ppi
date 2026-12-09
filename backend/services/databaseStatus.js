@@ -8,7 +8,7 @@ export async function checkDatabase() {
             ('produto', 'foto_produto'), ('produto', 'foto_webp'), ('produto', 'foto_miniatura'), ('lista_de_desejos', 'quantidade'),
             ('contem_lista', 'qnt_danificada'), ('usuario', 'bloqueio_automatico_ate'),
             ('renovacao', 'status'), ('renovacao', 'id_decisor'),
-            ('notificacao', 'chave_evento'), ('notificar', 'lida_em'), ('notificacao_email', 'estado'),
+            ('notificacao', 'chave_evento'), ('notificar', 'lida_em'),
             ('penalidade_atraso', 'id_pedido'), ('historico_uso_estoque', 'emprestadas'),
             ('usuario', 'ultima_atividade_em'), ('usuario', 'anonimizado_em'), ('devolucao_historica', 'id_pedido')
         )

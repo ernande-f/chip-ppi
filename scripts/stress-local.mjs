@@ -26,7 +26,7 @@ try {
     await new Promise(resolve => probe.close(resolve));
     const base = `http://localhost:${port}`;
     server = spawn(process.execPath, ['backend/server.js'], {
-        env: { ...process.env, NODE_ENV: 'test', HOST: '127.0.0.1', PORT: String(port), APP_URL: base, NOTIFICATION_EMAIL_ENABLED: 'false' },
+        env: { ...process.env, NODE_ENV: 'test', HOST: '127.0.0.1', PORT: String(port), APP_URL: base },
         stdio: ['ignore', 'pipe', 'pipe']
     });
     let log = '';

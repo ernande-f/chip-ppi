@@ -17,7 +17,7 @@ import usersRoutes from './routes/users.js';
 import loansRoutes from './routes/loans.js';
 import reportsRoutes from './routes/reports.js';
 import notificationsRoutes from './routes/notifications.js';
-import { getEmailConfig, enqueueDueReminders, processNotificationEmails } from './services/notificationService.js';
+import { enqueueDueReminders } from './services/notificationService.js';
 import { processDataRetention } from './services/dataRetention.js';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -27,7 +27,6 @@ const app = express();
 const config = getServerConfig();
 getGoogleConfig();
 getSessionSecret();
-getEmailConfig();
 app.set('trust proxy', config.trustProxy);
 const PUBLIC_PAGE_PATHS = new Set([
     '/',
@@ -309,7 +308,6 @@ async function processNotifications() {
     try {
         await checkDatabase();
         await enqueueDueReminders();
-        await processNotificationEmails();
     } catch (error) {
         console.error('Não foi possível processar as notificações:', error.code || error.name);
     } finally { processingNotifications = false; }

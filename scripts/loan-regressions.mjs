@@ -8,7 +8,6 @@ const adminUrl = process.env.TEST_DATABASE_URL;
 if (!adminUrl || !['localhost', '127.0.0.1'].includes(new URL(adminUrl).hostname)) {
     throw new Error('Defina TEST_DATABASE_URL para um PostgreSQL local de testes com permissão de criar bancos.');
 }
-process.env.NOTIFICATION_EMAIL_ENABLED = 'false';
 const admin = postgres(adminUrl, { max: 1, onnotice() {} });
 const name = `chip_loans_${randomUUID().replaceAll('-', '')}`;
 const url = new URL(adminUrl);

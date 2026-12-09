@@ -26,7 +26,6 @@ app.get('/api/pedidos', (_req, res) => res.json({ pedidos: orders }));
 app.get('/api/gestao/pedidos', (_req, res) => res.json({ pedidos: orders }));
 app.get('/api/notificacoes', (_req, res) => res.json({ notificacoes: hrefs.map((href, index) => ({ id_notificacao: index + 1,
     mensagem: `Atualização ${index + 1}`, href, criada_em: '2026-11-01T12:00:00Z', lida_em: '2026-11-01T12:00:00Z' })), total: 4, nao_lidas: 0, totalPages: 1 }));
-app.get('/api/notificacoes/envios', (_req, res) => res.json({ habilitado: false, fila: [] }));
 app.get('/api/gestao/usuarios', (_req, res) => res.json({ usuarios: [], total: 0, totalPages: 0 }));
 app.get('/api/gestao/usuarios/:id/pedidos', (req, res) => {
     detailRequests.push(req.params.id);

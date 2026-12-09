@@ -17,7 +17,6 @@ try {
     process.env.DATABASE_URL = url.href;
     process.env.APP_URL = 'http://localhost:3000';
     process.env.APP_SESSION_SECRET = 'notification-regression-secret-at-least-32-characters';
-    process.env.NOTIFICATION_EMAIL_ENABLED = 'false';
     db = (await import('../backend/db.js')).default;
     const setup = await db.reserve();
     try {
@@ -25,7 +24,7 @@ try {
     } finally { setup.release(); }
     const { upsertGoogleUserProfile } = await import('../backend/services/userProfile.js');
     const { createSessionToken } = await import('../backend/services/sessionAuth.js');
-    const { enqueueNotification, listNotifications, markNotificationRead, enqueueDueReminders, processNotificationEmails } = await import('../backend/services/notificationService.js');
+    const { enqueueNotification, listNotifications, markNotificationRead, enqueueDueReminders } = await import('../backend/services/notificationService.js');
     const student = await upsertGoogleUserProfile({ sub: 'notify-student', email: 'notify@aluno.iffar.edu.br', name: 'Estudante Notificações' });
     const other = await upsertGoogleUserProfile({ sub: 'notify-other', email: 'other@aluno.iffar.edu.br', name: 'Outra Pessoa' });
     const payload = { userId: student.id_usuario, eventKey: 'notify:test', message: 'Pedido aprovado <script>não executar</script>', href: '/pedidos' };
@@ -43,7 +42,6 @@ try {
     const headers = user => ({ Authorization: `Bearer ${createSessionToken({ id: user.auth_user_id, email: user.email, auth_provider: 'google', session_version: 0 })}` });
     assert.equal((await fetch(base)).status, 401);
     assert.equal((await fetch(`${base}/${notificationId}/lida`, { method: 'PATCH', headers: headers(other) })).status, 404);
-    assert.equal((await fetch(`${base}/envios`, { headers: headers(student) })).status, 403);
     assert.equal((await fetch(`${base}/${notificationId}/lida`, { method: 'PATCH', headers: headers(student) })).status, 200);
     assert.equal((await listNotifications(student.id_usuario)).nao_lidas, 0);
     for (let index = 0; index < 22; index++) await db.begin(tx => enqueueNotification(tx, { ...payload, eventKey: `page:${index}` }));
@@ -77,27 +75,7 @@ try {
     await holder`UPDATE pedido SET id_status = (SELECT id_status FROM status_pedido WHERE descricao_status = 'Devolvido') WHERE id_pedido = ${race.id_pedido}`;
     await holder`COMMIT`; holder.release(); holder = null; await reminder;
     assert.equal((await db`SELECT count(*)::int AS n FROM notificacao WHERE chave_evento LIKE ${`%:lembrete:${race.id_pedido}:%`}`)[0].n, 0, 'Devolução concorrente impede lembrete obsoleto');
-
-    process.env.NOTIFICATION_EMAIL_ENABLED = 'true'; process.env.RESEND_API_KEY = 'fake-only-tests'; process.env.EMAIL_FROM = 'chip@example.test';
-    const mailId = await db.begin(tx => enqueueNotification(tx, { ...payload, eventKey: 'mail:success' }));
-    const sent = [];
-    const fakeFetch = async (url, options) => { sent.push({ url, options }); return new Response('{}'); };
-    await Promise.all([processNotificationEmails({ fetchImpl: fakeFetch }), processNotificationEmails({ fetchImpl: fakeFetch })]);
-    assert.equal(sent.length, 1, 'Dois workers enviam uma única ocorrência');
-    assert.equal((await db`SELECT estado FROM notificacao_email WHERE id_notificacao = ${mailId}`)[0].estado, 'enviado');
-    const failedId = await db.begin(tx => enqueueNotification(tx, { ...payload, eventKey: 'mail:failure' }));
-    await processNotificationEmails({ fetchImpl: async () => new Response('{}', { status: 429 }) });
-    let [failed] = await db`SELECT * FROM notificacao_email WHERE id_notificacao = ${failedId}`;
-    assert.equal(failed.estado, 'pendente'); assert.equal(failed.tentativas, 1); assert.equal(failed.ultimo_erro, 'HTTP 429');
-    await db`UPDATE notificacao_email SET disponivel_em = now() - interval '1 minute' WHERE id_notificacao = ${failedId}`;
-    await processNotificationEmails({ fetchImpl: fakeFetch });
-    assert.equal((await db`SELECT estado FROM notificacao_email WHERE id_notificacao = ${failedId}`)[0].estado, 'enviado');
-    const orphanId = await db.begin(tx => enqueueNotification(tx, { ...payload, eventKey: 'mail:orphan' }));
-    await db`UPDATE notificacao_email SET estado = 'enviando',tentativas = 5,reservado_em = now() - interval '6 minutes' WHERE id_notificacao = ${orphanId}`;
-    await processNotificationEmails({ fetchImpl: () => assert.fail('Última tentativa perdida não deve ser reenviada') });
-    assert.equal((await db`SELECT estado FROM notificacao_email WHERE id_notificacao = ${orphanId}`)[0].estado, 'falha');
-    assert.equal((await db`SELECT estado FROM notificacao_email WHERE id_notificacao = ${notificationId}`)[0].estado, 'desativado', 'Habilitar envio não dispara eventos antigos');
-    console.log('OK: notificações privadas, leitura/paginação, deduplicação, transação, lembretes com renovação/concorrência e fila com workers/repetição/recuperação, sem envio real.');
+    console.log('OK: notificações privadas, leitura/paginação, deduplicação, transação e lembretes internos com renovação/concorrência.');
 } finally {
     if (holder) { await holder`ROLLBACK`; holder.release(); }
     if (server) { server.close(); await once(server, 'close'); }

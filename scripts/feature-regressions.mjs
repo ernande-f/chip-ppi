@@ -20,7 +20,7 @@ let created = false, db, child, browser;
 try {
     await admin`CREATE DATABASE ${admin(name)}`; created = true;
     Object.assign(process.env, { DATABASE_URL: url.href, APP_SESSION_SECRET: 'feature-test-secret-at-least-32-characters',
-        GOOGLE_CLIENT_ID: 'test-client', GOOGLE_CLIENT_SECRET: 'test-secret', GOOGLE_ALLOWED_DOMAINS: 'aluno.iffar.edu.br,iffarroupilha.edu.br', NOTIFICATION_EMAIL_ENABLED: 'false' });
+        GOOGLE_CLIENT_ID: 'test-client', GOOGLE_CLIENT_SECRET: 'test-secret', GOOGLE_ALLOWED_DOMAINS: 'aluno.iffar.edu.br,iffarroupilha.edu.br' });
     db = (await import('../backend/db.js')).default;
     const setup = await db.reserve();
     try {
@@ -90,7 +90,7 @@ try {
     const notificationData = await request('/api/notificacoes', student).then(response => response.json());
     assert.ok(notificationData.nao_lidas >= 3);
     assert.equal((await request(`/api/notificacoes/${notificationData.notificacoes[0].id_notificacao}/lida`, tech, 'PATCH')).status, 404);
-    assert.equal((await request('/api/notificacoes/envios', manager).then(response => response.json())).habilitado, false);
+    assert.equal((await request('/api/notificacoes', manager).then(response => response.json())).success, true);
 
     browser = await chromium.launch({ headless: true });
     const context = await browser.newContext();
@@ -107,10 +107,7 @@ try {
             await page.locator('#contrastToggle').waitFor({ state: 'attached' });
             if (file === 'relatorios.html') await page.locator('#reportContent:not([hidden])').waitFor();
             if (file === 'usuarios.html') await page.locator('#usersList button').first().waitFor();
-            if (file === 'notificacoes.html') {
-                await page.locator('#emailStatus > summary').click();
-                await page.locator('#emailDelivery > p').first().waitFor();
-            }
+            if (file === 'notificacoes.html') await page.locator('#notificationsList').waitFor();
             assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `${file} em ${width}px`);
             if (width === 320) {
                 assert.ok(await page.evaluate(() => {
