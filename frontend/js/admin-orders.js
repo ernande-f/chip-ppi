@@ -1,6 +1,7 @@
 import { formatDate, getPedidosGestao, transitionPedido, transitionPedidosEmLote, decidirRenovacao } from './api.js';
 import { createListPager } from './list-pager.js';
 import { filterHistoryPeriod } from './order-history.js';
+import { isUserEditingOrModalOpen } from './live-sync.js';
 
 const FALLBACK_IMAGE = '/assets/electronic_components_1_1774913851066.png';
 const ACTIONS_BY_STATUS = {
@@ -700,6 +701,11 @@ document.addEventListener('DOMContentLoaded', async () => {
 
     try {
         await loadOrders();
+        window.addEventListener('chip-live-orders', () => {
+            if (!busy && !isUserEditingOrModalOpen()) {
+                void loadOrders().then(() => renderOrders()).catch(() => {});
+            }
+        });
         const id = new URLSearchParams(location.search).get('id_pedido');
         const order = id && /^[1-9]\d*$/.test(id) && Number.isSafeInteger(Number(id))
             ? orders.find(order => String(order.id_pedido) === id) : null;

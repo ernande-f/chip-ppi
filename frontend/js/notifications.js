@@ -1,4 +1,5 @@
-import { apiRequest, getSession, getNotificacoes, lerNotificacao, lerTodasNotificacoes } from './api.js';
+import { getNotificacoes, lerNotificacao, lerTodasNotificacoes } from './api.js';
+import { isUserEditingOrModalOpen } from './live-sync.js';
 
 let page = 1;
 let unreadOnly = false;
@@ -465,42 +466,6 @@ async function loadNotifications(focus = document.activeElement, targetPage = nu
     }
 }
 
-function renderEmailDelivery(delivery) {
-    el('emailStatus').hidden = false;
-    const pill = el('emailStatusPill');
-    pill.textContent = delivery.habilitado ? 'Ativo' : 'Desativado';
-    pill.className = `email-pill ${delivery.habilitado ? 'is-active' : 'is-disabled'}`;
-
-    const container = el('emailDelivery');
-    container.replaceChildren();
-    container.append(create('p', delivery.habilitado
-        ? 'Envio habilitado. As tentativas são processadas em segundo plano.'
-        : 'Envio desativado nesta instalação. As notificações continuam disponíveis aqui; configure o remetente e o serviço para habilitar novos e-mails.'));
-
-    const labels = {
-        pendente: 'Aguardando envio',
-        enviando: 'Em processamento',
-        enviado: 'Enviados',
-        falha: 'Falhas',
-        desativado: 'Sem envio por e-mail'
-    };
-    const rows = Array.isArray(delivery.fila) ? delivery.fila : [];
-    if (rows.length) {
-        const grid = document.createElement('dl');
-        grid.className = 'email-kpi-grid';
-        for (const row of rows) {
-            const item = document.createElement('div');
-            item.className = 'email-kpi';
-            item.append(
-                create('dt', labels[row.estado] || String(row.estado)),
-                create('dd', String(row.total))
-            );
-            grid.append(item);
-        }
-        container.append(grid);
-    }
-}
-
 document.addEventListener('DOMContentLoaded', async () => {
     syncFilterButtons();
     el('filterAll').addEventListener('click', () => {
@@ -536,9 +501,9 @@ document.addEventListener('DOMContentLoaded', async () => {
         }
     });
     await loadNotifications();
-    const { profile } = await getSession().catch(() => ({ profile: null }));
-    if (profile?.nivel_acesso === 2) {
-        const delivery = await apiRequest('/api/notificacoes/envios').catch(() => null);
-        if (delivery) renderEmailDelivery(delivery);
-    }
+    window.addEventListener('chip-live-notifications', event => {
+        if (event.detail?.isNew && !busy && !markingAll && !isUserEditingOrModalOpen()) {
+            void loadNotifications();
+        }
+    });
 });

@@ -40,6 +40,7 @@ import {
     updateCartItem
 } from '../services/orderService.js';
 import { OrderValidationError } from '../services/orderRules.js';
+import { getLiveStatus } from '../services/liveSyncService.js';
 
 const router = express.Router();
 
@@ -157,6 +158,16 @@ router.post(['/login', '/institutional-login', '/register', '/forgot-password', 
 
 router.get('/status', (req, res) => {
     res.json({ message: 'API do CHIP-PPI está funcionando!' });
+});
+
+router.get('/live/status', optionalSessionAuth, async (req, res, next) => {
+    res.set('Cache-Control', 'no-store');
+    try {
+        const status = await getLiveStatus(req.profile || null);
+        res.json({ success: true, ...status });
+    } catch (error) {
+        next(error);
+    }
 });
 
 router.get('/session', optionalSessionAuth, async (req, res) => {

@@ -1,3 +1,4 @@
+import { isUserEditingOrModalOpen } from './live-sync.js';
 import {
     cancelPedido,
     checkoutCarrinho,
@@ -593,6 +594,9 @@ document.addEventListener('DOMContentLoaded', async () => {
 
     try {
         await Promise.all([loadCart(), loadOrders()]);
+        window.addEventListener('chip-live-orders', () => {
+            if (!isUserEditingOrModalOpen()) void loadOrders();
+        });
         const id = new URLSearchParams(location.search).get('id_pedido');
         if (id) {
             const order = /^[1-9]\d*$/.test(id) && Number.isSafeInteger(Number(id))

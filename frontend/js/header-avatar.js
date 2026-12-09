@@ -1,5 +1,6 @@
 import { getInitials, getSession, isUserTechnical, getNotificacoes } from './api.js';
 import { createContrastButton } from './accessibility.js';
+import { startLiveSync } from './live-sync.js';
 
 const globalStyle = document.createElement('link');
 globalStyle.rel = 'stylesheet';
@@ -33,18 +34,25 @@ function createNotificationsLink() {
     count.hidden = true;
     notifications.append(bell, count);
 
+    function applyUnreadCount(unread) {
+        const value = Number(unread) || 0;
+        count.textContent = value > 99 ? '99+' : String(value);
+        count.hidden = value === 0;
+        notifications.setAttribute('aria-label', `Notificações: ${value} não lida(s)`);
+    }
+
     async function refreshCount() {
         const data = await getNotificacoes({ unreadOnly: 'true' }).catch(() => null);
         if (!data) return;
-        const unread = Number(data.nao_lidas) || 0;
-        count.textContent = unread > 99 ? '99+' : String(unread);
-        count.hidden = unread === 0;
-        notifications.setAttribute('aria-label', `Notificações: ${unread} não lida(s)`);
+        applyUnreadCount(data.nao_lidas);
     }
     void refreshCount();
     window.addEventListener('chip-notifications-updated', refreshCount);
-    window.addEventListener('focus', refreshCount);
-    setInterval(() => { if (!document.hidden) refreshCount(); }, 60_000);
+    window.addEventListener('chip-live-notifications', event => {
+        if (event.detail && typeof event.detail.unread === 'number') {
+            applyUnreadCount(event.detail.unread);
+        }
+    });
     return notifications;
 }
 
@@ -99,6 +107,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         }
         navbar.append(tools);
         navbar.classList.add('chip-header-ready');
+        startLiveSync();
     } catch (error) {
         console.error('Erro ao validar sessão:', error);
         window.location.href = '/login';

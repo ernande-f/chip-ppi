@@ -1,3 +1,4 @@
+import { isUserEditingOrModalOpen } from './live-sync.js';
 import {
     deleteProduto,
     getCategorias,
@@ -421,6 +422,9 @@ document.addEventListener('DOMContentLoaded', async () => {
             categoryList.appendChild(option);
         });
         await loadProducts();
+        window.addEventListener('chip-live-catalog', () => {
+            if (modal.hidden && !isUserEditingOrModalOpen()) void loadProducts();
+        });
     } catch (error) {
         grid.replaceChildren(createElement('p', 'catalog-empty catalog-error', error.message || 'Não foi possível abrir o catálogo.'));
     }
