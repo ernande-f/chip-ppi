@@ -142,123 +142,6 @@
     font-weight: 600;
 }
 
-/* --- Admin email status card --- */
-#emailStatus {
-    margin-block: 14px;
-    border: 1px solid #e5dfd3;
-    border-radius: 12px;
-    background: #faf7f0;
-    overflow: hidden;
-}
-
-#emailStatus > summary {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    justify-content: space-between;
-    gap: 10px 14px;
-    min-height: 44px;
-    padding: 12px 16px;
-    font-weight: 600;
-    color: #54320f;
-    cursor: pointer;
-    list-style: none;
-}
-
-#emailStatus > summary::-webkit-details-marker {
-    display: none;
-}
-
-#emailStatus > summary:focus-visible {
-    outline-offset: -4px;
-}
-
-.email-summary-title {
-    display: inline-flex;
-    align-items: center;
-    gap: 8px;
-}
-
-.email-summary-title::before {
-    content: "";
-    width: 8px;
-    height: 8px;
-    border-right: 2px solid currentColor;
-    border-bottom: 2px solid currentColor;
-    transform: rotate(-45deg);
-    transition: transform 0.15s ease;
-    flex-shrink: 0;
-}
-
-#emailStatus[open] .email-summary-title::before {
-    transform: rotate(45deg);
-}
-
-.email-pill {
-    display: inline-flex;
-    align-items: center;
-    padding: 3px 10px;
-    border-radius: 999px;
-    font-size: 0.78rem;
-    font-weight: 700;
-    border: 1px solid #d4c8b4;
-    background: #fff;
-    color: #54320f;
-}
-
-.email-pill.is-active {
-    background: #eaf6ee;
-    color: #165a2f;
-    border-color: #b8dfc5;
-}
-
-.email-pill.is-disabled {
-    background: #f0ece4;
-    color: #574c3e;
-    border-color: #d4c8b4;
-}
-
-.email-delivery {
-    padding: 0 16px 16px;
-    border-top: 1px solid #e5dfd3;
-}
-
-.email-delivery > p {
-    margin: 12px 0;
-    font-size: 0.92rem;
-    color: #4a4339;
-}
-
-.email-kpi-grid {
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(min(100%, 130px), 1fr));
-    gap: 10px;
-    margin: 10px 0 0;
-}
-
-.email-kpi {
-    padding: 10px 12px;
-    border-radius: 10px;
-    background: #fff;
-    border: 1px solid #e5dfd3;
-    min-width: 0;
-}
-
-.email-kpi dt {
-    font-size: 0.78rem;
-    color: #5c5346;
-    font-weight: 600;
-    margin: 0 0 4px;
-    overflow-wrap: anywhere;
-}
-
-.email-kpi dd {
-    margin: 0;
-    font-size: 1.25rem;
-    font-weight: 700;
-    color: #54320f;
-}
-
 /* --- Compact pagination above list --- */
 .notification-pager {
     display: flex;
@@ -570,8 +453,6 @@
     :root[data-contrast="high"] .page-subtitle,
     :root[data-contrast="high"] .notification-status,
     :root[data-contrast="high"] .notification-group-heading,
-    :root[data-contrast="high"] .email-delivery > p,
-    :root[data-contrast="high"] .email-kpi dt,
     :root[data-contrast="high"] .empty-state-desc {
         color: var(--contrast-muted);
     }
@@ -608,41 +489,17 @@
     }
 
     :root[data-contrast="high"] .notification-pager,
-    :root[data-contrast="high"] #emailStatus,
     :root[data-contrast="high"] .notification-empty-state {
         background: var(--contrast-surface);
         border-color: var(--contrast-line);
         color: var(--contrast-text);
     }
 
-    :root[data-contrast="high"] #emailStatus > summary,
     :root[data-contrast="high"] .notification-page-label,
-    :root[data-contrast="high"] .email-kpi dd,
     :root[data-contrast="high"] .notification-message,
     :root[data-contrast="high"] .empty-state-title,
     :root[data-contrast="high"] .empty-state-illustration {
         color: var(--contrast-text);
-    }
-
-    :root[data-contrast="high"] .email-delivery {
-        border-top-color: var(--contrast-line);
-    }
-
-    :root[data-contrast="high"] .email-kpi {
-        background: var(--contrast-raised);
-        border-color: var(--contrast-line);
-    }
-
-    :root[data-contrast="high"] .email-pill.is-active {
-        background: var(--contrast-raised);
-        color: var(--contrast-success);
-        border-color: var(--contrast-success);
-    }
-
-    :root[data-contrast="high"] .email-pill.is-disabled {
-        background: var(--contrast-raised);
-        color: var(--contrast-muted);
-        border-color: var(--contrast-line);
     }
 
     :root[data-contrast="high"] .notification-group-heading::after {

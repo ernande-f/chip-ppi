@@ -60,12 +60,6 @@ async function anonymizeAccount(db, account) {
                 WHERE strpos(lower(n.mensagem), lower(marker.value)) > 0)
     `).map(row => row.id_notificacao);
     if (notices.length > 0) {
-        // O worker de e-mail reserva esta mesma linha antes de enviar.
-        const deliveries = await db`SELECT estado = 'enviando' AND reservado_em >= now() - interval '5 minutes' AS reservado
-            FROM notificacao_email WHERE id_notificacao = ANY(${db.array(notices)}::bigint[])
-            ORDER BY id_notificacao, id_usuario FOR UPDATE`;
-        if (deliveries.some(row => row.reservado)) return false;
-        await db`DELETE FROM notificacao_email WHERE id_usuario = ${id}`;
         await db`DELETE FROM notificar WHERE id_usuario = ${id}`;
         await db`DELETE FROM notificacao n WHERE n.id_notificacao = ANY(${db.array(notices)}::bigint[])
             AND NOT EXISTS (SELECT 1 FROM notificar r WHERE r.id_notificacao = n.id_notificacao)`;
@@ -135,8 +129,6 @@ async function anonymizeBatch() {
               SELECT 1 FROM pedido p JOIN status_pedido s USING (id_status)
               WHERE p.id_usuario = u.id_usuario AND s.descricao_status NOT IN ${db(terminalStatuses)}
           )
-          AND NOT EXISTS (SELECT 1 FROM notificacao_email q WHERE q.id_usuario = u.id_usuario
-              AND q.estado = 'enviando' AND q.reservado_em >= now() - interval '5 minutes')
         ORDER BY u.ultima_atividade_em, u.id_usuario LIMIT ${ACCOUNT_BATCH_SIZE} FOR UPDATE OF u SKIP LOCKED`;
         let anonymized = 0;
         for (const account of accounts) {

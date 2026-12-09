@@ -16,7 +16,6 @@ try {
     await admin`CREATE DATABASE ${admin(name)}`;
     created = true;
     process.env.DATABASE_URL = url.href;
-    process.env.NOTIFICATION_EMAIL_ENABLED = 'false';
     db = (await import('../backend/db.js')).default;
     const setup = await db.reserve();
     try {
@@ -83,8 +82,7 @@ try {
     }));
     const ownedNotice = await notify(inactive, 'own', inactive.email, '/pedidos');
     const sharedNotice = await notify(active, 'history', inactive.nome, `/pedidos.html?id_pedido=${order.id_pedido}`);
-    const reservedNotice = await notify(queued, 'reserved', queued.email, '/perfil');
-    await db`UPDATE notificacao_email SET estado = 'enviando', reservado_em = now() WHERE id_notificacao = ${reservedNotice}`;
+    await notify(queued, 'queued', queued.email, '/perfil');
 
     holder = await db.reserve();
     await holder`BEGIN`;
@@ -95,7 +93,7 @@ try {
     holder = null;
     assert.equal(results.reduce((sum, batch) => sum + batch.expurgados, 0), 1);
     assert.equal(results.reduce((sum, batch) => sum + batch.arquivados, 0), 1);
-    assert.equal(results.reduce((sum, batch) => sum + batch.anonimizados, 0), 2);
+    assert.equal(results.reduce((sum, batch) => sum + batch.anonimizados, 0), 3);
 
     const [archived] = await db`SELECT id_pedido, itens FROM devolucao_historica WHERE id_log = ${oldLog.id_log}`;
     assert.deepEqual(archived, { id_pedido: order.id_pedido, itens: [{ id_produto: 1, quantidade: 2, danificada: 1 }] });
@@ -126,12 +124,11 @@ try {
     await assert.rejects(updateManagedUser(liveAdministrator.id_usuario, inactive.id_usuario, {
         active: true, reason: 'Teste de reativação'
     }), /só pode ser consultada/);
-    for (const kept of [active, activeCheckout, liveAdministrator, loginInProgress, queued]) {
+    for (const kept of [active, activeCheckout, liveAdministrator, loginInProgress]) {
         assert.ok(await getProfileByAuthUserId(kept.auth_user_id));
     }
+    assert.equal(await getProfileByAuthUserId(queued.auth_user_id), null);
     assert.deepEqual(await processDataRetention(), { expurgados: 0, arquivados: 0, anonimizados: 0 });
-    await db`UPDATE notificacao_email SET estado = 'enviado' WHERE id_notificacao = ${reservedNotice}`;
-    assert.equal((await processDataRetention()).anonimizados, 1);
     const recreated = await upsertGoogleUserProfile({ sub: inactive.google_sub, email: inactive.email, name: inactive.nome });
     assert.notEqual(recreated.id_usuario, inactive.id_usuario);
     assert.equal(recreated.nivel_acesso, 0);

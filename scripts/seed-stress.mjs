@@ -9,7 +9,7 @@ const users = 3_000;
 const orders = 30_000;
 const notifications = 60_000;
 const audits = 100_000;
-const tables = ['notificacao_email', 'notificar', 'notificacao', 'penalidade_atraso', 'renovacao_pedido', 'devolucao_historica',
+const tables = ['notificar', 'notificacao', 'penalidade_atraso', 'renovacao_pedido', 'devolucao_historica',
     'renovacao', 'historico_uso_estoque', 'log_auditoria', 'lista_de_desejos', 'contem_lista',
     'pedido', 'categorizar', 'produto', 'categoria', 'usuario', 'status_pedido', 'status_produto'];
 
@@ -80,7 +80,6 @@ try {
                 CASE WHEN id_notificacao % 3 = 0 THEN now() END FROM notificacao`;
         await db`INSERT INTO notificar (id_usuario, id_notificacao)
             SELECT u.id_usuario, n.id_notificacao FROM usuario u CROSS JOIN notificacao n WHERE u.nivel_acesso = 2 AND n.id_notificacao <= 300`;
-        await db`INSERT INTO notificacao_email (id_usuario, id_notificacao, estado) SELECT id_usuario, id_notificacao, 'desativado' FROM notificar`;
         await db`INSERT INTO log_auditoria (acao, tabela_afetada, dados_posteriores, "timestamp")
             SELECT 'teste:fogo', 'pedido', jsonb_build_object('id_pedido', 1 + (n - 1) % ${orders}, 'ficticio', true)::text,
                 now() - (n % 86400) * interval '1 second' FROM generate_series(1, ${audits}) n`;
@@ -102,7 +101,6 @@ try {
         assert.equal(summary.pedido, orders);
         assert.equal(summary.contem_lista, orders * 3);
         assert.equal(summary.notificacao, notifications);
-        assert.equal(summary.notificar, summary.notificacao_email);
         assert.equal((await db`SELECT count(*)::int AS invalid FROM contem_lista WHERE qnt_devolvida > qnt_solicitada OR qnt_danificada > qnt_devolvida`)[0].invalid, 0);
         assert.equal((await db`SELECT count(*)::int AS invalid FROM (SELECT id_usuario FROM pedido WHERE id_status BETWEEN 1 AND 5 GROUP BY id_usuario HAVING count(*) > 3) excessive`)[0].invalid, 0);
         return summary;

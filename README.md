@@ -71,7 +71,7 @@ Cadastro por senha, LDAP/SIGAA e recuperação de senha deixaram de ser entradas
 
 O CHIP não utiliza CPF: o campo foi removido das telas, APIs e do schema consolidado por decisão de 22/10/2026. A cópia de instalações antigas descarta o campo e esses registros estruturados antes de inseri-los no destino. Nome, e-mail institucional, permissões e histórico de pedidos são preservados.
 
-Para adequação à LGPD, a rotina de retenção automática de dados (`dataRetention.js`, controlada por `DATA_RETENTION_ENABLED`, desativada por padrão até validação de backup e do marco de inatividade) expurga logs de auditoria após 5 anos preservando devoluções históricas em `devolucao_historica`, e anonimiza contas inativas há mais de 2 anos sem pedidos em aberto (nem entrega de e-mail em andamento), protegendo o último administrador ativo.
+Para adequação à LGPD, a rotina de retenção automática de dados (`dataRetention.js`, controlada por `DATA_RETENTION_ENABLED`, desativada por padrão até validação de backup e do marco de inatividade) expurga logs de auditoria após 5 anos preservando devoluções históricas em `devolucao_historica`, e anonimiza contas inativas há mais de 2 anos sem pedidos em aberto, protegendo o último administrador ativo.
 
 ## Migrar dados existentes para PostgreSQL local
 
@@ -118,9 +118,7 @@ Após a data limite, pedidos Aprovados, Em separação ou Prontos para retirada 
 
 Aplique `npm run db:setup:local` (ou `npm run db:setup` na instalação configurada) para inicializar o schema consolidado (`database/schema.sql`). A expiração registra auditoria como ação do sistema, sem atribuí-la a uma pessoa, e a conferência de devolução valida no banco as quantidades recebidas e danificadas. O termo de responsabilidade está na versão 3, com conferência de devoluções parciais e danos.
 
-As notificações internas registram o envio, a aprovação/negativa, a prontidão, os recebimentos, as decisões de renovação e as alterações de acesso. A equipe também recebe avisos de novos pedidos e de solicitações de renovação. Lembretes de devolução são verificados a cada minuto para os prazos que terminam em dois dias ou um dia, considerando renovações aprovadas. Chaves por evento impedem duplicação; uma renovação ou devolução concorrente é revalidada antes de gravar o aviso. Cada pessoa acessa e marca apenas suas próprias notificações.
-
-O envio por e-mail usa uma fila persistente e a API Resend, fora da transação de pedidos. Fica desativado por padrão: notificações internas continuam funcionando. Para enviar **novos eventos**, configure `RESEND_API_KEY`, `EMAIL_FROM` com um endereço de domínio verificado e `NOTIFICATION_EMAIL_ENABLED=true`; reinicie o serviço. Eventos gerados enquanto o envio estava desativado não são disparados retroativamente. O worker usa timeout, reserva de trabalho, até cinco tentativas, chave idempotente e janela de 20 horas. O administrador consulta o estado da fila em Notificações. Referência: [API de envio](https://resend.com/docs/api-reference/emails/send-email) e [idempotência do Resend](https://resend.com/docs/dashboard/emails/idempotency-keys). Nenhum e-mail real foi enviado na validação local.
+As notificações são exclusivamente internas ao CHIP (sem dependência de serviço externo de e-mail). Registram o envio, a aprovação/negativa, a prontidão, os recebimentos, as decisões de renovação e as alterações de acesso. A equipe também recebe avisos de novos pedidos e de solicitações de renovação. Lembretes de devolução são verificados a cada minuto para os prazos que terminam em dois dias ou um dia, considerando renovações aprovadas. Chaves por evento impedem duplicação; uma renovação ou devolução concorrente é revalidada antes de gravar o aviso. Cada pessoa acessa e marca apenas suas próprias notificações.
 
 ## Renovação, usuários e relatórios
 

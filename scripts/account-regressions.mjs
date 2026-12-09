@@ -19,7 +19,6 @@ try {
     created = true;
     process.env.DATABASE_URL = url.href;
     process.env.APP_SESSION_SECRET = 'account-regression-session-secret-at-least-32-characters';
-    process.env.NOTIFICATION_EMAIL_ENABLED = 'false';
     Object.assign(process.env, {
         APP_URL: 'http://localhost:3000', GOOGLE_CLIENT_ID: 'accounts-test-client',
         GOOGLE_CLIENT_SECRET: 'accounts-test-secret', GOOGLE_ALLOWED_DOMAINS: 'example.test'

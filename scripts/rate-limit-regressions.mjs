@@ -55,8 +55,7 @@ try {
         APP_SESSION_SECRET: 'rate-limit-regression-secret-at-least-32-chars',
         GOOGLE_CLIENT_ID: 'rate-limit-test-client',
         GOOGLE_CLIENT_SECRET: 'rate-limit-test-secret',
-        GOOGLE_ALLOWED_DOMAINS: 'example.test',
-        NOTIFICATION_EMAIL_ENABLED: 'false',
+        GOOGLE_ALLOWED_DOMAINS: 'example.test'
         DATA_RETENTION_ENABLED: 'false',
         GLOBAL_RATE_LIMIT_MAX: '4',
         ACCOUNT_RATE_LIMIT_MAX: '4',
