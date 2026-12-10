@@ -544,6 +544,15 @@
     overflow-wrap: anywhere;
 }
 
+.report-mini-item dd small {
+    display: block;
+    margin-top: 4px;
+    font-size: 0.82rem;
+    font-weight: 500;
+    line-height: 1.4;
+    color: var(--text-muted);
+}
+
 /* Charts */
 .chart-host {
     min-width: 0;
@@ -990,6 +999,10 @@
         color: var(--contrast-text);
         border-color: var(--contrast-line);
         box-shadow: none;
+    }
+
+    :root[data-contrast="high"] .report-mini-item dd small {
+        color: var(--contrast-muted);
     }
 
     :root[data-contrast="high"] :where(

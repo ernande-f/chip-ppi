@@ -109,6 +109,7 @@ function createProductCard(product, showProductDetails) {
 
         try {
             await addItemCarrinho(product.id_produto, 1);
+            window.dispatchEvent(new Event('chip-cart-updated'));
             updateCartControls(`1 unidade de ${product.nome} adicionada ao carrinho.`, { added: true });
         } catch (error) {
             updateCartControls(error.message || 'Não foi possível adicionar o item ao carrinho. Tente novamente.');

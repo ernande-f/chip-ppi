@@ -53,6 +53,8 @@ async function loadCart(focus = document.activeElement) {
     const focusedRow = container.contains(focus) ? focus.closest('[data-product-id]') : null;
     const focusedIndex = [...container.children].indexOf(focusedRow);
     const items = await getCarrinho();
+    const cartTotal = items.reduce((sum, item) => sum + (Number(item.quantidade) || 1), 0);
+    window.dispatchEvent(new CustomEvent('chip-cart-updated', { detail: { total: cartTotal } }));
     const restoreFocus = focusedRow && [focus, document.body].includes(document.activeElement);
     checkoutButton.disabled = items.length === 0;
     cartPager.setItems(items);

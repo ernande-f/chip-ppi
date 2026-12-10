@@ -141,8 +141,16 @@ async function showUser(id, { focus = true } = {}) {
         $('editUserName').value = usuario.nome;
         $('editUserRole').value = String(usuario.nivel_acesso);
         $('editUserRole').disabled = String(profile.id_usuario) === selectedId;
-        $('editUserActive').value = String(usuario.status_conta);
-        $('editUserActive').disabled = usuario.nivel_acesso === 2;
+        const activeSelect = $('editUserActive');
+        const autoBlockedOnly = Boolean(usuario.bloqueio_automatico_ativo && usuario.status_conta);
+        activeSelect.options[0].textContent = autoBlockedOnly
+            ? `Bloqueada automaticamente (até ${date(usuario.bloqueio_automatico_ate)})`
+            : 'Liberada';
+        activeSelect.value = String(usuario.status_conta);
+        activeSelect.disabled = usuario.nivel_acesso === 2 || autoBlockedOnly;
+        $('editActiveHelp').textContent = autoBlockedOnly
+            ? 'Para liberar esta conta antes do prazo, informe o motivo abaixo e clique em Encerrar bloqueio por atraso.'
+            : 'Alterações de acesso ou bloqueio encerram imediatamente as sessões do usuário.';
         $('editUserReason').value = '';
         $('clearUserPenalty').hidden = !usuario.bloqueio_automatico_ativo;
         userOrders = pedidos;

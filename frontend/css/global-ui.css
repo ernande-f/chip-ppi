@@ -68,6 +68,11 @@ html:has(.navbar) {
 .chip-notification-link { position: relative; display: inline-flex; align-items: center; justify-content: center; flex: 0 0 44px; width: 44px; min-height: 44px; color: #54320f; text-decoration: none; }
 .chip-notification-link svg { width: 24px; height: 24px; }
 .chip-notification-count { position: absolute; top: -2px; right: -2px; background: #54320f; color: #fff; border-radius: 999px; padding: 2px 5px; font-size: 0.7rem; line-height: 1.25; }
+.chip-cart-link { gap: 6px; padding-inline: 10px !important; }
+.chip-cart-icon { width: 20px; height: 20px; flex-shrink: 0; }
+.chip-cart-count { display: inline-flex; align-items: center; justify-content: center; min-width: 20px; height: 20px; padding: 0 6px; border-radius: 999px; background: #54320f; color: #fff; font-size: 0.75rem; font-weight: 700; line-height: 1; }
+.chip-cart-count[hidden] { display: none; }
+:root[data-contrast="high"] .chip-cart-count { background: var(--contrast-accent, #ffea00); color: var(--contrast-ink, #000); }
 .chip-sr-only { position: absolute; width: 1px; height: 1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .list-pager { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-block: 12px; font-size: .9rem; }
 .list-pager[hidden] { display: none; }

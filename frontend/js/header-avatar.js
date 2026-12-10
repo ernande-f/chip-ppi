@@ -1,4 +1,4 @@
-import { getInitials, getSession, isUserTechnical, getNotificacoes } from './api.js';
+import { getCarrinho, getInitials, getSession, isUserTechnical, getNotificacoes } from './api.js';
 import { createContrastButton } from './accessibility.js';
 import { startLiveSync } from './live-sync.js';
 
@@ -13,6 +13,69 @@ function navLink(href, label, aliases = []) {
     link.className = 'nav-link-item';
     link.textContent = label;
     if ([href, ...aliases].includes(location.pathname)) link.setAttribute('aria-current', 'page');
+    return link;
+}
+
+function createCartOrdersLink() {
+    const link = navLink('/pedidos', '', ['/pages/seus-pedidos.html', '/pages/pedidos.html']);
+    link.id = 'cartOrdersLink';
+    link.classList.add('chip-cart-link');
+
+    const icon = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    icon.setAttribute('viewBox', '0 0 24 24');
+    icon.setAttribute('fill', 'none');
+    icon.setAttribute('stroke', 'currentColor');
+    icon.setAttribute('stroke-width', '2');
+    icon.setAttribute('stroke-linecap', 'round');
+    icon.setAttribute('stroke-linejoin', 'round');
+    icon.setAttribute('aria-hidden', 'true');
+    icon.classList.add('chip-cart-icon');
+    for (const [tag, attrs] of [
+        ['circle', { cx: '9', cy: '20', r: '1.5', fill: 'currentColor', stroke: 'none' }],
+        ['circle', { cx: '18', cy: '20', r: '1.5', fill: 'currentColor', stroke: 'none' }],
+        ['path', { d: 'M2.5 4h2.8l2.2 10.6a1.5 1.5 0 0 0 1.5 1.2h8.8a1.5 1.5 0 0 0 1.46-1.16L21 7.5H6.2' }]
+    ]) {
+        const node = document.createElementNS('http://www.w3.org/2000/svg', tag);
+        for (const [k, v] of Object.entries(attrs)) node.setAttribute(k, v);
+        icon.append(node);
+    }
+
+    const label = document.createElement('span');
+    label.className = 'chip-cart-label';
+    label.textContent = 'Carrinho e Pedidos';
+
+    const badge = document.createElement('span');
+    badge.className = 'chip-cart-count';
+    badge.hidden = true;
+
+    link.append(icon, label, badge);
+
+    function applyCartCount(total) {
+        const value = Math.max(0, Number(total) || 0);
+        badge.textContent = value > 99 ? '99+' : String(value);
+        badge.hidden = value === 0;
+        link.setAttribute(
+            'aria-label',
+            value > 0 ? `Carrinho e Pedidos: ${value} item(ns) no carrinho` : 'Carrinho e Pedidos'
+        );
+    }
+
+    async function refreshCartCount() {
+        const items = await getCarrinho().catch(() => null);
+        if (!Array.isArray(items)) return;
+        const total = items.reduce((sum, item) => sum + (Number(item.quantidade) || 1), 0);
+        applyCartCount(total);
+    }
+
+    void refreshCartCount();
+    window.addEventListener('chip-cart-updated', event => {
+        if (event.detail && typeof event.detail.total === 'number') {
+            applyCartCount(event.detail.total);
+            return;
+        }
+        void refreshCartCount();
+    });
+    window.addEventListener('chip-live-orders', () => void refreshCartCount());
     return link;
 }
 
@@ -90,7 +153,9 @@ document.addEventListener('DOMContentLoaded', async () => {
         nav.hidden = !user;
         if (user) {
             const technical = isUserTechnical(profile);
-            nav.append(navLink(technical ? '/pedidos.html' : '/pedidos', 'Pedidos', ['/pages/pedidos.html', '/pages/seus-pedidos.html']));
+            nav.append(technical
+                ? navLink('/pedidos.html', 'Pedidos', ['/pages/pedidos.html', '/pages/seus-pedidos.html'])
+                : createCartOrdersLink());
             if (technical) {
                 nav.append(
                     navLink('/usuarios.html', 'Usuários', ['/pages/usuarios.html']),
