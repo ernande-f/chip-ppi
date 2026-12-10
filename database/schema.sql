@@ -20,8 +20,13 @@ CREATE TABLE IF NOT EXISTS public.usuario (
     bloqueio_automatico_ate date,
     session_version integer NOT NULL DEFAULT 0 CHECK (session_version >= 0),
     ultima_atividade_em date NOT NULL DEFAULT current_date,
-    anonimizado_em timestamptz
+    anonimizado_em timestamptz,
+    foto_webp bytea,
+    foto_atualizada_em timestamptz
 );
+
+ALTER TABLE public.usuario ADD COLUMN IF NOT EXISTS foto_webp bytea;
+ALTER TABLE public.usuario ADD COLUMN IF NOT EXISTS foto_atualizada_em timestamptz;
 
 CREATE UNIQUE INDEX IF NOT EXISTS usuario_email_lower_key
     ON public.usuario (lower(email)) WHERE email IS NOT NULL;

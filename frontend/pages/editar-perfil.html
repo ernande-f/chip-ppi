@@ -54,8 +54,30 @@
                     <div class="profile-avatar-wrapper">
                         <div class="profile-avatar-circle" id="avatar-container">
                             <span id="profileAvatar">CH</span>
+                            <img id="profileAvatarImg" class="profile-avatar-img" alt="" hidden>
                         </div>
+                        <button
+                            type="button"
+                            class="avatar-edit-btn"
+                            id="editPhotoBtn"
+                            aria-label="Adicionar ou alterar foto de perfil"
+                            title="Adicionar ou alterar foto"
+                        >
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                <path d="M17 3a2.83 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z"></path>
+                                <path d="m15 5 4 4"></path>
+                            </svg>
+                        </button>
+                        <input
+                            type="file"
+                            id="profilePhotoInput"
+                            class="chip-sr-only"
+                            accept="image/jpeg,image/png,image/webp"
+                            tabindex="-1"
+                            aria-hidden="true"
+                        >
                     </div>
+                    <button type="button" class="avatar-remove-btn" id="removePhotoBtn" hidden>Remover foto</button>
                 </div>
 
                 <div class="form-column">

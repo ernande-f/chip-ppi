@@ -135,7 +135,7 @@
         .chip-contrast, .list-pager button, .board-toggle, .tab, .report-secondary,
         .report-table > summary, .management-page button, .notification-page button, .btn-cancel,
         .btn-terms-back, .btn-terms-print, .btn-terms-close, .modal-cancel-btn, .btn-cancel-inline,
-        .btn-remove-photo
+        .btn-remove-photo, .avatar-remove-btn
     ) {
         background: var(--contrast-raised);
         color: var(--contrast-text);
@@ -148,7 +148,7 @@
         .btn-entrar, .btn-submit, .btn-enviar, .btn-save, .btn-register-new, .btn-edit-item,
         .btn-concluir, .add-btn, .finish-btn, .modal-actions .action-btn, .btn-approve,
         .btn-terms-accept, .report-button:not(.report-secondary), .management-page .management-primary,
-        .chip-contrast[aria-pressed="true"], .tab.active
+        .chip-contrast[aria-pressed="true"], .tab.active, .avatar-edit-btn
     ) {
         background: var(--contrast-accent);
         color: var(--contrast-ink);
@@ -214,11 +214,11 @@
         :root[data-contrast="high"] :where(
             .chip-header-ready .nav-link-item, .chip-contrast[aria-pressed="false"],
             .management-page button:not(.management-primary), .notification-page button,
-            .report-secondary, .btn-terms-print, .btn-terms-back, .btn-remove-photo
+            .report-secondary, .btn-terms-print, .btn-terms-back, .btn-remove-photo, .avatar-remove-btn
         ):hover:not(:disabled) { background: var(--contrast-hover); }
         :root[data-contrast="high"] :where(
             .btn-entrar, .btn-submit, .btn-enviar, .btn-save, .btn-register-new, .btn-edit-item, .btn-concluir,
-            .add-btn, .finish-btn, .btn-approve, .btn-terms-accept, .management-primary, .chip-contrast[aria-pressed="true"]
+            .add-btn, .finish-btn, .btn-approve, .btn-terms-accept, .management-primary, .chip-contrast[aria-pressed="true"], .avatar-edit-btn
         ):hover:not(:disabled) { background: var(--primary-orange-hover); }
     }
 }

@@ -150,7 +150,7 @@ app.use('/api', async (req, res, next) => {
 
     // Uma sessão recusada continua sujeita à cota por IP. A rota usa o mesmo resultado de autenticação.
     const activeSession = await getActiveSession(req).catch(() => null);
-    const isPhoto = ['GET', 'HEAD'].includes(req.method) && /^\/produtos\/[^/]+\/foto$/.test(apiPath);
+    const isPhoto = ['GET', 'HEAD'].includes(req.method) && /^\/(?:produtos\/[^/]+\/foto|profile\/foto)$/.test(apiPath);
     if (activeSession) return (isPhoto ? accountImageLimiter : accountLimiter)(req, res, next);
     return (isPhoto ? publicImageLimiter : publicLimiter)(req, res, next);
 });
@@ -185,11 +185,18 @@ function isProductWrite(req) {
         || (req.method === 'PATCH' && /^\/api\/produtos\/[^/]+\/?$/i.test(req.path));
 }
 
+function isProfileWrite(req) {
+    return req.method === 'PATCH' && /^\/api\/profile\/?$/i.test(req.path);
+}
+
 const parseJson = express.json({ limit: '3mb' });
 const parseProductJson = express.json({ limit: '8mb' });
 app.use((req, res, next) => {
+    if (isProfileWrite(req)) {
+        return verifySessionAuth(req, res, () => parseProductJson(req, res, next));
+    }
     if (!isProductWrite(req)) return parseJson(req, res, next);
-    // Base64 aumenta o corpo do envio de 5 MB. Só gestores podem usar esse limite maior.
+    // Base64 aumenta o corpo do envio de 5 MB. Só gestores podem usar esse limite maior no catálogo.
     return verifySessionAuth(req, res, () => {
         if (!hasPrivilegedAccess(req.profile.nivel_acesso)) {
             return res.status(403).json({ success: false, message: 'Acesso negado.' });
@@ -261,7 +268,7 @@ app.use((error, req, res, next) => {
     if (error?.type === 'entity.too.large') {
         return res.status(413).json({
             success: false,
-            message: isProductWrite(req)
+            message: (isProductWrite(req) || isProfileWrite(req))
                 ? 'A foto é muito grande. Envie uma imagem de até 5 MB.'
                 : 'O tamanho da requisição supera o limite permitido.'
         });
