@@ -120,7 +120,7 @@ npm run doctor
 npm start
 ```
 
-O setup cria a estrutura do banco indicado em `DATABASE_URL` e aplica as migrações incluídas. Não copia registros do banco antigo. Para preservar dados existentes, conclua a [migração de dados](../README.md#migrar-dados-existentes-para-postgresql-local) antes de fazer login no destino.
+O setup cria a estrutura do banco indicado em `DATABASE_URL` e aplica as migrações incluídas. Não copia registros do banco antigo. Para preservar dados existentes, conclua a [migração de dados](../INSTRUCOES.md#migrar-dados-existentes-para-postgresql-local) antes de fazer login no destino.
 
 Confira http://localhost:3000/api/health e abra http://localhost:3000. A saúde retorna HTTP 200 quando o banco e o schema estão prontos; HTTP 503 indica que a instalação precisa de correção. `npm run doctor` explica problemas de configuração/conexão sem imprimir credenciais.
 
