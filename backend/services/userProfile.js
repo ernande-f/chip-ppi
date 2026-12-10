@@ -76,12 +76,23 @@ export async function upsertGoogleUserProfile({ sub, email, name }) {
     });
 }
 
+const DISPLAY_NAME_PATTERN = /^\p{L}+(?:(?: |['’-])\p{L}+)*$/u;
+
 export function normalizeDisplayName(name) {
-    const trimmedName = typeof name === 'string' ? name.trim() : '';
-    if (trimmedName.length < 3 || trimmedName.length > 60) {
+    if (typeof name !== 'string') {
         throw new ProfileValidationError('Informe um nome válido entre 3 e 60 caracteres.');
     }
-    return trimmedName;
+    if (/[\r\n\t\0-\x1F\x7F]/.test(name)) {
+        throw new ProfileValidationError('Informe um nome válido contendo apenas letras e espaços.');
+    }
+    const normalized = name.normalize('NFC').trim().replace(/ {2,}/g, ' ');
+    if (normalized.length < 3 || normalized.length > 60) {
+        throw new ProfileValidationError('Informe um nome válido entre 3 e 60 caracteres.');
+    }
+    if (!DISPLAY_NAME_PATTERN.test(normalized)) {
+        throw new ProfileValidationError('Informe um nome válido contendo apenas letras e espaços.');
+    }
+    return normalized;
 }
 
 export function getAccessLevelLabel(level, email) {

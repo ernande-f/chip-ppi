@@ -7,6 +7,21 @@ import {
 
 const MAX_PHOTO_BYTES = 5 * 1024 * 1024;
 const ALLOWED_PHOTO_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp']);
+const DISPLAY_NAME_PATTERN = /^\p{L}+(?:(?: |['’-])\p{L}+)*$/u;
+
+function sanitizeNameLive(rawValue) {
+    return rawValue
+        .replace(/[^\p{L}\p{M} '’-]/gu, '')
+        .replace(/ {2,}/g, ' ')
+        .replace(/^ +/, '');
+}
+
+function normalizeNameValue(rawValue) {
+    return String(rawValue || '')
+        .normalize('NFC')
+        .trim()
+        .replace(/ {2,}/g, ' ');
+}
 
 function redirectToLogin() {
     window.location.href = '/login';
@@ -132,7 +147,7 @@ document.addEventListener('DOMContentLoaded', async () => {
 
     function hasPendingChanges() {
         if (savedName === null) return false;
-        const nameChanged = nameInput.value.trim() !== savedName;
+        const nameChanged = normalizeNameValue(nameInput.value) !== savedName;
         const photoChanged = Boolean(pendingPhotoDataUrl) || (pendingPhotoRemoval && Boolean(savedFotoUrl));
         return nameChanged || photoChanged;
     }
@@ -200,21 +215,43 @@ document.addEventListener('DOMContentLoaded', async () => {
     }
 
     if (profileForm) {
-        nameInput.addEventListener('input', () => {
+        function handleNameInput(event) {
+            if (event?.isComposing) return;
+            const raw = nameInput.value;
+            const cleaned = sanitizeNameLive(raw);
+            if (cleaned !== raw) {
+                const cursor = nameInput.selectionStart ?? raw.length;
+                const removedBefore = raw.slice(0, cursor).length - sanitizeNameLive(raw.slice(0, cursor)).length;
+                nameInput.value = cleaned;
+                const nextPos = Math.max(0, cursor - removedBefore);
+                nameInput.setSelectionRange(nextPos, nextPos);
+                message.textContent = 'Use apenas letras e espaços no nome.';
+            } else if (message.textContent === 'Use apenas letras e espaços no nome.') {
+                message.textContent = '';
+            }
             if (!currentDisplayPhoto()) {
                 const profileAvatar = document.getElementById('profileAvatar');
-                if (profileAvatar) profileAvatar.textContent = getInitials(nameInput.value || savedName);
+                if (profileAvatar) profileAvatar.textContent = getInitials(normalizeNameValue(nameInput.value) || savedName);
             }
             updateSaveButton();
-        });
+        }
+
+        nameInput.addEventListener('input', handleNameInput);
+        nameInput.addEventListener('compositionend', handleNameInput);
 
         profileForm.addEventListener('submit', async (event) => {
             event.preventDefault();
-            const name = nameInput.value.trim();
+            const name = normalizeNameValue(nameInput.value);
             if (saving || !hasPendingChanges()) return;
 
             if (!name || name.length < 3 || name.length > 60) {
                 message.textContent = 'Informe um nome válido entre 3 e 60 caracteres.';
+                nameInput.focus();
+                return;
+            }
+
+            if (!DISPLAY_NAME_PATTERN.test(name)) {
+                message.textContent = 'Informe um nome válido contendo apenas letras e espaços.';
                 nameInput.focus();
                 return;
             }

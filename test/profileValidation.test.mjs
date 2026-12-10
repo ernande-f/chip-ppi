@@ -27,14 +27,36 @@ test('níveis técnico e administrador prevalecem sobre o domínio do perfil', (
     for (const level of [2, 'adm', 'administrador']) assert.equal(getAccessLevelLabel(level, email), 'Administrador');
 });
 
-test('nome do perfil aceita de 3 a 60 caracteres e remove espaços externos', () => {
+test('nome do perfil aceita de 3 a 60 caracteres com letras e acentos e remove espaços extras', () => {
     assert.equal(normalizeDisplayName(' Ana '), 'Ana');
+    assert.equal(normalizeDisplayName('Ernande   Facco'), 'Ernande Facco');
+    assert.equal(normalizeDisplayName('Ariany Maísa Barros Kovalckoski'), 'Ariany Maísa Barros Kovalckoski');
+    assert.equal(normalizeDisplayName("Maria D'Ávila Silva-Santos"), "Maria D'Ávila Silva-Santos");
     assert.equal(normalizeDisplayName('a'.repeat(60)), 'a'.repeat(60));
 });
 
-test('nome inválido é recusado antes de consultar o banco', async () => {
+test('nome inválido, com números, pipes, emojis ou símbolos é recusado antes de consultar o banco', async () => {
     for (const name of [undefined, null, {}, [], 123, '', '  ', 'ab', 'a'.repeat(61)]) {
         await assert.rejects(updateProfileByAuthUserId('profile-id', { name }), /nome válido entre 3 e 60 caracteres/);
+    }
+    for (const badCharsName of [
+        'Ernande | Facco',
+        '|||',
+        'Ernande 123',
+        '123456',
+        'Ernande 🔥',
+        '😀😀😀',
+        '<script>alert</script>',
+        'Ana@iffar',
+        'Ana\nSilva',
+        '---',
+        '-Ana',
+        'Ana-'
+    ]) {
+        await assert.rejects(
+            updateProfileByAuthUserId('profile-id', { name: badCharsName }),
+            /nome válido contendo apenas letras e espaços/
+        );
     }
 });
 
