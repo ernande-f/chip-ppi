@@ -55,12 +55,12 @@
                         <option value="1">Técnico</option>
                         <option value="2">Administrador</option>
                     </select>
-                    <label for="editUserActive">Situação manual da conta</label>
+                    <label for="editUserActive">Situação da conta</label>
                     <select id="editUserActive">
                         <option value="true">Liberada</option>
                         <option value="false">Bloqueada manualmente</option>
                     </select>
-                    <p class="management-help">O bloqueio por atraso é independente da situação manual. Alterações de acesso encerram as sessões do usuário.</p>
+                    <p class="management-help" id="editActiveHelp">Alterações de acesso ou bloqueio encerram imediatamente as sessões do usuário.</p>
                     <label for="editUserReason">Motivo da alteração de acesso ou bloqueio</label>
                     <textarea id="editUserReason" rows="3" maxlength="500" aria-describedby="editReasonHelp"></textarea>
                     <p class="management-help" id="editReasonHelp">Obrigatório ao alterar nível, bloquear, desbloquear ou encerrar uma penalidade.</p>
