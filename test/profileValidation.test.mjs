@@ -1,9 +1,15 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import sharp from 'sharp';
 import { isUserTechnical } from '../frontend/js/api.js';
 
 process.env.DATABASE_URL = 'postgresql://test:test@127.0.0.1:1/test';
-const { getAccessLevelLabel, normalizeDisplayName, updateProfileByAuthUserId } = await import('../backend/services/userProfile.js');
+const {
+    getAccessLevelLabel,
+    normalizeDisplayName,
+    processProfilePhoto,
+    updateProfileByAuthUserId
+} = await import('../backend/services/userProfile.js');
 
 test('perfil identifica professor pelo domínio sem conceder acesso técnico', () => {
     const email = 'professor@IFFARROUPILHA.EDU.BR';
@@ -30,4 +36,32 @@ test('nome inválido é recusado antes de consultar o banco', async () => {
     for (const name of [undefined, null, {}, [], 123, '', '  ', 'ab', 'a'.repeat(61)]) {
         await assert.rejects(updateProfileByAuthUserId('profile-id', { name }), /nome válido entre 3 e 60 caracteres/);
     }
+});
+
+test('foto de perfil é convertida em WebP 320x320 e formatos inválidos são recusados', async () => {
+    assert.deepEqual(await processProfilePhoto(undefined, false), { action: 'keep' });
+    assert.deepEqual(await processProfilePhoto(null, false), { action: 'remove' });
+    assert.deepEqual(await processProfilePhoto(undefined, true), { action: 'remove' });
+
+    const pngBuffer = await sharp({
+        create: { width: 640, height: 480, channels: 3, background: { r: 242, g: 169, b: 59 } }
+    }).png().toBuffer();
+    const dataUrl = `data:image/png;base64,${pngBuffer.toString('base64')}`;
+    const processed = await processProfilePhoto(dataUrl, false);
+    assert.equal(processed.action, 'set');
+    const meta = await sharp(processed.bytes).metadata();
+    assert.equal(meta.format, 'webp');
+    assert.equal(meta.width, 320);
+    assert.equal(meta.height, 320);
+
+    for (const badPhoto of ['', '   ', 123, 'data:image/gif;base64,R0lGODlhAQABAAAAACw=', 'data:text/plain;base64,YWJjZA==']) {
+        await assert.rejects(
+            updateProfileByAuthUserId('profile-id', { name: 'Ernande Facco', photo: badPhoto }),
+            /imagem válida em JPG, PNG ou WebP/
+        );
+    }
+    await assert.rejects(
+        updateProfileByAuthUserId('profile-id', { name: 'Ernande Facco', photo: 'data:image/png;base64,YWJjZGVmZ2g=' }),
+        /corrompida|Formato da imagem inválido/
+    );
 });

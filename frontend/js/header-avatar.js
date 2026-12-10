@@ -119,7 +119,7 @@ function createNotificationsLink() {
     return notifications;
 }
 
-function createProfileLink(name) {
+function createProfileLink(name, photoUrl = null) {
     const link = navLink('/perfil', '', ['/perfil-tec.html', '/pages/perfil.html']);
     link.classList.add('chip-profile-link');
     link.setAttribute('aria-label', 'Meu perfil');
@@ -128,7 +128,18 @@ function createProfileLink(name) {
     picture.className = 'profile-pic';
     picture.id = 'headerAvatar';
     picture.setAttribute('aria-hidden', 'true');
-    picture.textContent = getInitials(name);
+    if (photoUrl) {
+        const img = document.createElement('img');
+        img.src = photoUrl;
+        img.alt = '';
+        img.className = 'chip-avatar-img';
+        img.addEventListener('error', () => {
+            picture.textContent = getInitials(name);
+        }, { once: true });
+        picture.append(img);
+    } else {
+        picture.textContent = getInitials(name);
+    }
     link.append(picture);
     return link;
 }
@@ -165,7 +176,7 @@ document.addEventListener('DOMContentLoaded', async () => {
             tools.append(
                 createNotificationsLink(),
                 createContrastButton(),
-                createProfileLink(profile?.nome || user.user_metadata?.name || user.email)
+                createProfileLink(profile?.nome || user.user_metadata?.name || user.email, profile?.foto_url || null)
             );
         } else {
             tools.append(createContrastButton(), navLink('/login', 'Entrar', ['/pages/login.html']));

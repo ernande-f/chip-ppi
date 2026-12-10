@@ -107,6 +107,7 @@ async function anonymizeAccount(db, account) {
         google_sub = NULL, auth_user_id = NULL, auth_provider = 'anonimizado',
         session_version = session_version + 1, status_conta = false, nivel_acesso = 0,
         motivo_bloqueio = NULL, data_bloqueio = NULL, bloqueio_automatico_ate = NULL,
+        foto_webp = NULL, foto_atualizada_em = NULL,
         ultima_atividade_em = current_date, anonimizado_em = now()
         WHERE id_usuario = ${id}`;
     return true;

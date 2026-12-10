@@ -94,7 +94,8 @@ html:has(.navbar) {
 /* Compensa a margem transparente ao redor do desenho do sino na área de 44px. */
 .navbar.chip-header-ready .chip-notification-link { padding: 0; margin-inline: -14px; }
 .navbar.chip-header-ready .chip-profile-link { border-radius: 50%; }
-.navbar.chip-header-ready .profile-pic { width: 44px; height: 44px; box-sizing: border-box; border: none; }
+.navbar.chip-header-ready .profile-pic { width: 44px; height: 44px; box-sizing: border-box; border: none; overflow: hidden; }
+.chip-avatar-img { width: 100%; height: 100%; object-fit: cover; display: block; border-radius: 50%; }
 @media (hover: hover) and (pointer: fine) {
     .chip-header-ready .nav-link-item:hover, .chip-contrast:not(:disabled):hover { background: var(--chip-header-hover, #fff3dc); }
 }

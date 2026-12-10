@@ -1,9 +1,38 @@
 import sql from '../db.js';
 
+let photoColumnsEnsured = false;
+
+async function ensureUserPhotoColumns() {
+    if (photoColumnsEnsured) return;
+    const [{ ready }] = await sql`
+        SELECT count(*)::int = 2 AS ready
+        FROM information_schema.columns
+        WHERE table_schema = 'public'
+          AND table_name = 'usuario'
+          AND column_name IN ('foto_webp', 'foto_atualizada_em')
+    `;
+    if (ready) {
+        photoColumnsEnsured = true;
+        return;
+    }
+    const [{ has_table }] = await sql`
+        SELECT to_regclass('public.usuario') IS NOT NULL AS has_table
+    `;
+    if (has_table) {
+        await sql`
+            ALTER TABLE public.usuario
+            ADD COLUMN IF NOT EXISTS foto_webp bytea,
+            ADD COLUMN IF NOT EXISTS foto_atualizada_em timestamptz
+        `;
+    }
+}
+
 export async function checkDatabase() {
+    await ensureUserPhotoColumns();
     const [status] = await sql`
         WITH required(table_name, column_name) AS (VALUES
             ('usuario', 'google_sub'), ('usuario', 'auth_provider'), ('usuario', 'auth_user_id'), ('usuario', 'session_version'),
+            ('usuario', 'foto_webp'), ('usuario', 'foto_atualizada_em'),
             ('pedido', 'data_aprovacao'), ('pedido', 'justificativa'),
             ('produto', 'foto_produto'), ('produto', 'foto_webp'), ('produto', 'foto_miniatura'), ('lista_de_desejos', 'quantidade'),
             ('contem_lista', 'qnt_danificada'), ('usuario', 'bloqueio_automatico_ate'),
@@ -26,5 +55,6 @@ export async function checkDatabase() {
             ) AS schema_ready
     `;
     if (!status.schema_ready) throw new Error('Schema incompleto. Execute npm run db:setup antes de iniciar o CHIP.');
+    photoColumnsEnsured = true;
     return status;
 }

@@ -1,5 +1,52 @@
 import sql from '../db.js';
 import { randomUUID } from 'crypto';
+import sharp from 'sharp';
+import { decodeProductImage } from './productImages.js';
+
+const PROFILE_PHOTO_SIZE = 320;
+
+export class ProfileValidationError extends Error {
+    constructor(message) {
+        super(message);
+        this.name = 'ProfileValidationError';
+    }
+}
+
+export async function processProfilePhoto(photoInput, removePhoto = false) {
+    if (removePhoto === true || photoInput === null) {
+        return { action: 'remove' };
+    }
+    if (photoInput === undefined) {
+        return { action: 'keep' };
+    }
+    if (typeof photoInput !== 'string' || !photoInput.trim()) {
+        throw new ProfileValidationError('Envie uma imagem válida em JPG, PNG ou WebP.');
+    }
+
+    let upload;
+    try {
+        upload = decodeProductImage(photoInput.trim());
+    } catch (error) {
+        throw new ProfileValidationError(error.message || 'Envie uma imagem válida em JPG, PNG ou WebP.');
+    }
+
+    try {
+        const image = sharp(upload.bytes, { limitInputPixels: 64_000_000 });
+        const info = await image.metadata();
+        if (info.format !== upload.format) {
+            throw new ProfileValidationError('Formato da imagem inválido.');
+        }
+        const bytes = await image
+            .autoOrient()
+            .resize(PROFILE_PHOTO_SIZE, PROFILE_PHOTO_SIZE, { fit: 'cover', position: 'centre' })
+            .webp({ quality: 84 })
+            .toBuffer();
+        return { action: 'set', bytes };
+    } catch (error) {
+        if (error instanceof ProfileValidationError) throw error;
+        throw new ProfileValidationError('A foto está corrompida. Selecione outra imagem.');
+    }
+}
 
 export async function upsertGoogleUserProfile({ sub, email, name }) {
     return sql.begin(async (db) => {
@@ -32,7 +79,7 @@ export async function upsertGoogleUserProfile({ sub, email, name }) {
 export function normalizeDisplayName(name) {
     const trimmedName = typeof name === 'string' ? name.trim() : '';
     if (trimmedName.length < 3 || trimmedName.length > 60) {
-        throw new Error('Informe um nome válido entre 3 e 60 caracteres.');
+        throw new ProfileValidationError('Informe um nome válido entre 3 e 60 caracteres.');
     }
     return trimmedName;
 }
@@ -55,7 +102,9 @@ export async function getProfileByAuthUserId(authUserId) {
     const [profile] = await sql`
         SELECT id_usuario, auth_user_id, google_sub, auth_provider, session_version, nome, email, nivel_acesso, status_conta,
             motivo_bloqueio, bloqueio_automatico_ate::text, ultima_atividade_em < current_date AS registrar_atividade,
-            COALESCE(bloqueio_automatico_ate > current_date, false) AS bloqueio_automatico_ativo
+            COALESCE(bloqueio_automatico_ate > current_date, false) AS bloqueio_automatico_ativo,
+            (foto_webp IS NOT NULL) AS tem_foto,
+            (EXTRACT(EPOCH FROM foto_atualizada_em) * 1000)::bigint::text AS foto_versao
         FROM usuario
         WHERE auth_user_id = ${authUserId}
         LIMIT 1
@@ -64,7 +113,19 @@ export async function getProfileByAuthUserId(authUserId) {
     return profile ?? null;
 }
 
+export async function getProfilePhotoByUserId(userId) {
+    const [row] = await sql`
+        SELECT foto_webp
+        FROM usuario
+        WHERE id_usuario = ${userId} AND anonimizado_em IS NULL
+        LIMIT 1
+    `;
+    return row?.foto_webp ?? null;
+}
+
 export function getPublicProfile(profile) {
+    const hasPhoto = profile.tem_foto === true;
+    const versionSuffix = profile.foto_versao ? `?v=${encodeURIComponent(profile.foto_versao)}` : '';
     return {
         id_usuario: profile.id_usuario,
         nome: profile.nome,
@@ -73,7 +134,8 @@ export function getPublicProfile(profile) {
         status_conta: profile.status_conta,
         motivo_bloqueio: profile.motivo_bloqueio || null,
         bloqueio_automatico_ate: profile.bloqueio_automatico_ate || null,
-        bloqueio_automatico_ativo: profile.bloqueio_automatico_ativo === true
+        bloqueio_automatico_ativo: profile.bloqueio_automatico_ativo === true,
+        foto_url: hasPhoto ? `/api/profile/foto${versionSuffix}` : null
     };
 }
 
@@ -117,21 +179,53 @@ export async function getProfileSummaryByAuthUserId(authUserId, existingProfile 
     };
 }
 
-export async function updateProfileByAuthUserId(authUserId, { name }) {
+export async function updateProfileByAuthUserId(authUserId, { name, photo, removePhoto } = {}) {
     const normalizedName = normalizeDisplayName(name);
+    const photoUpdate = await processProfilePhoto(photo, removePhoto);
 
     if (!authUserId) {
-        throw new Error('authUserId é obrigatório para atualizar o perfil.');
+        throw new ProfileValidationError('authUserId é obrigatório para atualizar o perfil.');
     }
 
-    const [updatedProfile] = await sql`
-        UPDATE usuario
-        SET nome = ${normalizedName}
-        WHERE auth_user_id = ${authUserId}
-        RETURNING id_usuario, auth_user_id, nome, email, nivel_acesso, status_conta,
-            motivo_bloqueio, bloqueio_automatico_ate::text,
-            COALESCE(bloqueio_automatico_ate > current_date, false) AS bloqueio_automatico_ativo
-    `;
+    let updatedProfile;
+    if (photoUpdate.action === 'set') {
+        [updatedProfile] = await sql`
+            UPDATE usuario
+            SET nome = ${normalizedName},
+                foto_webp = ${photoUpdate.bytes},
+                foto_atualizada_em = now()
+            WHERE auth_user_id = ${authUserId}
+            RETURNING id_usuario, auth_user_id, nome, email, nivel_acesso, status_conta,
+                motivo_bloqueio, bloqueio_automatico_ate::text,
+                COALESCE(bloqueio_automatico_ate > current_date, false) AS bloqueio_automatico_ativo,
+                (foto_webp IS NOT NULL) AS tem_foto,
+                (EXTRACT(EPOCH FROM foto_atualizada_em) * 1000)::bigint::text AS foto_versao
+        `;
+    } else if (photoUpdate.action === 'remove') {
+        [updatedProfile] = await sql`
+            UPDATE usuario
+            SET nome = ${normalizedName},
+                foto_webp = NULL,
+                foto_atualizada_em = NULL
+            WHERE auth_user_id = ${authUserId}
+            RETURNING id_usuario, auth_user_id, nome, email, nivel_acesso, status_conta,
+                motivo_bloqueio, bloqueio_automatico_ate::text,
+                COALESCE(bloqueio_automatico_ate > current_date, false) AS bloqueio_automatico_ativo,
+                (foto_webp IS NOT NULL) AS tem_foto,
+                (EXTRACT(EPOCH FROM foto_atualizada_em) * 1000)::bigint::text AS foto_versao
+        `;
+    } else {
+        [updatedProfile] = await sql`
+            UPDATE usuario
+            SET nome = ${normalizedName}
+            WHERE auth_user_id = ${authUserId}
+            RETURNING id_usuario, auth_user_id, nome, email, nivel_acesso, status_conta,
+                motivo_bloqueio, bloqueio_automatico_ate::text,
+                COALESCE(bloqueio_automatico_ate > current_date, false) AS bloqueio_automatico_ativo,
+                (foto_webp IS NOT NULL) AS tem_foto,
+                (EXTRACT(EPOCH FROM foto_atualizada_em) * 1000)::bigint::text AS foto_versao
+        `;
+    }
 
     return updatedProfile ? getPublicProfile(updatedProfile) : null;
 }

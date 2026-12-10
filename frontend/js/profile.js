@@ -66,6 +66,22 @@ function renderOrders(orders) {
     }));
 }
 
+function applyAvatarElement(element, initials, photoUrl) {
+    if (!element) return;
+    if (photoUrl) {
+        const img = document.createElement('img');
+        img.src = photoUrl;
+        img.alt = '';
+        img.className = 'chip-avatar-img';
+        img.addEventListener('error', () => {
+            element.textContent = initials;
+        }, { once: true });
+        element.replaceChildren(img);
+        return;
+    }
+    element.textContent = initials;
+}
+
 async function loadProfile() {
     const { profile } = await getProfile();
     const initials = getInitials(profile.nome);
@@ -78,9 +94,8 @@ async function loadProfile() {
     document.getElementById('profileName').textContent = profile.nome;
     document.getElementById('profileEmail').textContent = profile.email;
     document.getElementById('profileRole').textContent = roleLabel;
-    document.getElementById('profileAvatar').textContent = initials;
-    const headerAvatar = document.getElementById('headerAvatar');
-    if (headerAvatar) headerAvatar.textContent = initials;
+    applyAvatarElement(document.getElementById('profileAvatar'), initials, profile.foto_url);
+    applyAvatarElement(document.getElementById('headerAvatar'), initials, profile.foto_url);
 
     const historyBanner = document.querySelector('.history-banner');
     const historyContainer = document.querySelector('.content-container');

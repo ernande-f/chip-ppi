@@ -40,7 +40,7 @@ body { font-family: 'Inter', sans-serif; background-color: #fff; min-height: 100
     padding-top: 20px;
 }
 
-.photo-column { flex: 0 0 150px; }
+.photo-column { flex: 0 0 150px; display: flex; flex-direction: column; align-items: center; gap: 12px; }
 .profile-avatar-wrapper { width: 150px; height: 150px; position: relative; }
 .profile-avatar-circle {
     width: 100%; height: 100%; background: #ccc; border-radius: 50%;
@@ -48,6 +48,63 @@ body { font-family: 'Inter', sans-serif; background-color: #fff; min-height: 100
 }
 .profile-avatar-circle i.fa-user { font-size: 100px; color: #fff; }
 .profile-avatar-circle span { font-size: 46px; font-weight: 700; color: #54320f; }
+.profile-avatar-circle span[hidden],
+.profile-avatar-img[hidden] { display: none; }
+.profile-avatar-img { width: 100%; height: 100%; object-fit: cover; display: block; }
+
+.avatar-edit-btn {
+    position: absolute;
+    right: 0;
+    bottom: 0;
+    width: 44px;
+    height: 44px;
+    border-radius: 50%;
+    border: 1px solid #b8afa4;
+    background: #fff;
+    color: #54320f;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.16);
+    touch-action: manipulation;
+    transition: background-color 0.15s, border-color 0.15s, transform 0.15s;
+}
+.avatar-edit-btn svg {
+    width: 19px;
+    height: 19px;
+    display: block;
+}
+.avatar-edit-btn:hover {
+    background: #fff3dc;
+    border-color: #54320f;
+}
+.avatar-edit-btn:active {
+    transform: scale(0.96);
+}
+.avatar-remove-btn {
+    min-height: 44px;
+    padding: 8px 14px;
+    border-radius: 8px;
+    border: 1px solid #c5bbb0;
+    background: #fff;
+    color: #54320f;
+    font: inherit;
+    font-size: 0.85rem;
+    font-weight: 600;
+    cursor: pointer;
+    touch-action: manipulation;
+}
+.avatar-remove-btn[hidden] { display: none; }
+.avatar-remove-btn:hover { background: #fff3dc; }
+.avatar-edit-btn:focus-visible,
+.avatar-remove-btn:focus-visible,
+.btn-save:focus-visible,
+.btn-cancel:focus-visible,
+.form-group input:focus-visible {
+    outline: 3px solid #965700;
+    outline-offset: 2px;
+}
 
 /* COLUNA DO FORMULÁRIO COM LARGURA EQUILIBRADA */
 .form-column { 
@@ -134,6 +191,8 @@ body { font-family: 'Inter', sans-serif; background-color: #fff; min-height: 100
     .edit-content { flex-direction: column; gap: 24px; }
     .photo-column { flex: none; align-self: center; }
     .profile-avatar-wrapper { width: 100px; height: 100px; }
+    .profile-avatar-circle span { font-size: 32px; }
+    .avatar-edit-btn { right: -4px; bottom: -4px; }
     .form-column { width: 100%; min-width: 0; }
     .form-group { align-items: stretch; flex-direction: column; gap: 8px; }
     .form-group label { width: auto; font-size: 16px; }

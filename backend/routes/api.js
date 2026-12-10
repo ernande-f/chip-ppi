@@ -1,7 +1,9 @@
 import express from 'express';
 import { verifySessionAuth, optionalSessionAuth } from '../middleware/authSession.js';
 import {
+    ProfileValidationError,
     getProfileByAuthUserId,
+    getProfilePhotoByUserId,
     getProfileSummaryByAuthUserId,
     revokeUserSessions,
     updateProfileByAuthUserId,
@@ -209,11 +211,24 @@ router.get('/profile', verifySessionAuth, async (req, res) => {
     }
 });
 
+router.get('/profile/foto', verifySessionAuth, async (req, res) => {
+    try {
+        const bytes = await getProfilePhotoByUserId(req.profile.id_usuario);
+        if (!bytes) return res.sendStatus(404);
+        res.set('Cache-Control', 'private, no-cache');
+        res.set('Content-Disposition', 'inline; filename="perfil.webp"');
+        return res.type('image/webp').send(bytes);
+    } catch (error) {
+        console.error('Erro ao carregar foto de perfil:', error);
+        return res.sendStatus(500);
+    }
+});
+
 router.patch('/profile', verifySessionAuth, async (req, res) => {
-    const { name } = req.body ?? {};
+    const { name, photo, removePhoto } = req.body ?? {};
 
     try {
-        const profile = await updateProfileByAuthUserId(req.user.id, { name });
+        const profile = await updateProfileByAuthUserId(req.user.id, { name, photo, removePhoto });
 
         if (!profile) {
             return res.status(404).json({ success: false, message: 'Perfil não encontrado.' });
@@ -227,7 +242,9 @@ router.patch('/profile', verifySessionAuth, async (req, res) => {
     } catch (error) {
         console.error('Erro ao atualizar perfil:', error);
 
-        const isValidationError = error.message?.includes('nome válido') || error.message?.includes('obrigatório');
+        const isValidationError = error instanceof ProfileValidationError
+            || error.message?.includes('nome válido')
+            || error.message?.includes('obrigatório');
         const status = isValidationError ? 400 : 500;
 
         res.status(status).json({
